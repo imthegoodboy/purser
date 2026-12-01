@@ -9,7 +9,15 @@ export const NETWORK = {
   faucet: "https://dashboard.qorechain.io/faucet",
 } as const;
 
-export type Network = { -readonly [K in keyof typeof NETWORK]: (typeof NETWORK)[K] };
+export interface Network {
+  chainId: string;
+  evmChainId: number;
+  rest: string;
+  rpc: string;
+  evmRpc: string;
+  explorer: string;
+  faucet: string;
+}
 
 /** Read endpoint overrides from the environment (Node only). */
 export function networkFromEnv(env: Record<string, string | undefined> = globalThis.process?.env ?? {}): Network {
