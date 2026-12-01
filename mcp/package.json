@@ -12,7 +12,8 @@
     "build": "node scripts/build.mjs",
     "dev": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test test/*.test.ts",
+    "demo": "tsx scripts/demo-agent.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
