@@ -1,0 +1,30 @@
+{
+  "name": "@qoreguard/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QoreGuard chain library: agent keys, on-chain limits, payments, signed reports and owner instructions on QoreChain.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "spike": "tsx --env-file-if-exists=.env scripts/spike.ts"
+  },
+  "dependencies": {
+    "@cosmjs/proto-signing": "^0.39.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@noble/curves": "^1.9.0",
+    "@noble/hashes": "^1.8.0",
+    "@qorechain/pqc": "0.2.3",
+    "@qorechain/qoreseal": "0.1.0",
+    "@qorechain/qoresign": "0.2.0",
+    "@qorechain/sdk": "0.14.0",
+    "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.3"
+  }
+}

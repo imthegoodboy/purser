@@ -1,0 +1,13 @@
+{
+  "name": "qoreguard",
+  "private": true,
+  "type": "module",
+  "description": "QoreGuard: a post-quantum wallet for AI agents. MCP server + on-chain limits on QoreChain.",
+  "license": "MIT",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck"
+  }
+}

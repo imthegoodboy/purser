@@ -1,0 +1,7 @@
+packages:
+  - contracts
+  - core
+  - mcp
+  - web
+allowBuilds:
+  esbuild: true

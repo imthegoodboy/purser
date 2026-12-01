@@ -1,0 +1,22 @@
+# dependencies and builds
+node_modules/
+dist/
+artifacts/
+cache/
+coverage/
+types/
+*.tsbuildinfo
+.vercel/
+
+# secrets: never commit keys, mnemonics or tokens
+.env
+.env.*
+!.env.example
+*.key
+keys/
+.qoreguard/
+
+# local only
+demo/
+.DS_Store
+*.log
