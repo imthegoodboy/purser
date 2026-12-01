@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "qoreguard": {
+      "command": "node",
+      "args": ["mcp/dist/qoreguard.mjs", "mcp"]
+    }
+  }
+}
