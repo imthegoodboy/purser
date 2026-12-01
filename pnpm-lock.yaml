@@ -227,6 +227,12 @@ importers:
       '@nomicfoundation/ignition-core':
         specifier: ^3.1.11
         version: 3.1.12
+      '@qorechain/pqc':
+        specifier: 0.2.3
+        version: 0.2.3
+      '@qorechain/qoresign':
+        specifier: 0.2.0
+        version: 0.2.0
       '@types/node':
         specifier: ^22.7.5
         version: 22.20.7

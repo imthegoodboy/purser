@@ -27,6 +27,8 @@
     "@nomicfoundation/hardhat-viem": "^3.1.0",
     "@nomicfoundation/hardhat-viem-assertions": "^3.1.5",
     "@nomicfoundation/ignition-core": "^3.1.11",
+    "@qorechain/pqc": "0.2.3",
+    "@qorechain/qoresign": "0.2.0",
     "@types/node": "^22.7.5",
     "hardhat": "^3.21.1",
     "tsx": "^4.19.0",
