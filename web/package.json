@@ -1,24 +1,40 @@
 {
   "name": "web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A minimal Vite + React + TypeScript QoreChain dApp using @qorechain/sdk to read balances and tokenomics.",
+  "description": "QoreGuard dashboard: link an AI agent to your QoreChain account, set its limits and payees, read its notes, verify its payments.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:api": "node scripts/build-api.mjs",
+    "shots": "tsx scripts/shots.ts",
+    "ui-e2e": "tsx scripts/ui-e2e.ts"
   },
   "dependencies": {
-    "@qorechain/sdk": "^0.14.0",
+    "@cosmjs/stargate": "^0.39.0",
+    "@qorechain/evm": "0.14.0",
+    "@qorechain/pqc": "0.2.3",
+    "@qorechain/qorex-types": "0.1.0",
+    "@qorechain/sdk": "0.14.0",
+    "@scure/base": "^2.4.0",
+    "@tanstack/react-query": "^5.108.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6",
+    "viem": "^2.58.8"
   },
   "devDependencies": {
+    "@qorechain/qorex-wallet-mock": "^0.1.0",
+    "@types/node": "^26.6.11",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.3",
     "vite": "^5.4.0"
   }
