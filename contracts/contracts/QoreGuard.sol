@@ -69,6 +69,31 @@ contract QoreGuard is IQoreGuard {
         uint128 amount;
     }
 
+    /// What one agent paid all payees of one owner on one UTC day, and in how
+    /// many payments (one slot; overwritten by a new day like `DaySpend`).
+    struct AgentDay {
+        uint64 day;
+        uint128 amount;
+        uint32 count;
+    }
+
+    /// Storage layout of a policy (six slots). `budgetUsed` is reset by every
+    /// new version; `today` is not versioned, so re-signing a policy during
+    /// the day does not reset what the agent already paid today.
+    struct PolicyRecord {
+        uint64 version;
+        uint64 validUntil;
+        uint64 updatedAt;
+        uint64 relayBy;
+        bytes32 nativeTx;
+        bytes32 digest;
+        uint128 agentDailyCap;
+        uint128 budget;
+        uint128 budgetUsed;
+        uint32 maxPaymentsPerDay;
+        AgentDay today;
+    }
+
     // ─────────────────────────── Constants ───────────────────────────
 
     address public constant PQC_VERIFY = address(0x0a01);
@@ -92,7 +117,7 @@ contract QoreGuard is IQoreGuard {
     /// of the `abi.encode` it starts (this is not EIP-712: nothing is signed
     /// with an Ethereum key).
     bytes32 public constant POLICY_TYPEHASH = keccak256(
-        "QoreGuardPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,bytes32 payeesHash)"
+        "QoreGuardPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,uint64 relayBy,uint128 agentDailyCap,uint128 budget,uint32 maxPaymentsPerDay,bytes32 payeesHash)"
     );
     bytes32 public constant INTENT_TYPEHASH = keccak256(
         "QoreGuardPaymentIntent(uint256 chainId,address guard,address owner,address agent,address payee,uint256 amount,bytes32 ref,uint64 deadline,uint64 salt,bytes32 purposeHash)"
@@ -120,7 +145,7 @@ contract QoreGuard is IQoreGuard {
     /// Each note id can be posted once.
     mapping(bytes32 noteId => bool) public noteUsed;
 
-    mapping(address owner => mapping(address agent => Policy)) private _policies;
+    mapping(address owner => mapping(address agent => PolicyRecord)) private _policies;
     /// Payee rules are stored per policy version, so a new version starts
     /// from an empty set: nothing of an older version stays allowed.
     mapping(address owner => mapping(address agent => mapping(uint64 version => PayeeRule[]))) private _payees;
@@ -152,6 +177,7 @@ contract QoreGuard is IQoreGuard {
     error ZeroOwner();
     error ZeroAgent();
     error AgentIsOwner(address agent);
+    error ProofExpired(uint64 relayBy);
     error ValidUntilInPast(uint64 validUntil);
     error TooManyPayees(uint256 count);
     error ZeroPayee(uint256 index);
@@ -211,12 +237,14 @@ contract QoreGuard is IQoreGuard {
     // ───────────────────────── Owner policy ──────────────────────────
 
     /// @inheritdoc IQoreGuard
-    function policyDigest(address owner, address agent, uint64 version, uint64 validUntil, PayeeRule[] calldata payees)
-        public
-        view
-        returns (bytes32)
-    {
-        return keccak256(
+    function policyDigest(
+        address owner,
+        address agent,
+        uint64 version,
+        PolicyTerms calldata terms,
+        PayeeRule[] calldata payees
+    ) public view returns (bytes32 digest) {
+        digest = keccak256(
             abi.encode(
                 POLICY_TYPEHASH,
                 block.chainid,
@@ -224,7 +252,11 @@ contract QoreGuard is IQoreGuard {
                 owner,
                 agent,
                 version,
-                validUntil,
+                terms.validUntil,
+                terms.relayBy,
+                terms.agentDailyCap,
+                terms.budget,
+                terms.maxPaymentsPerDay,
                 keccak256(abi.encode(payees))
             )
         );
@@ -233,36 +265,38 @@ contract QoreGuard is IQoreGuard {
     /// @inheritdoc IQoreGuard
     /// @dev Uses the next version (current + 1): the memo is only valid until
     ///      another policy for this (owner, agent) lands.
-    function policyMemo(address owner, address agent, uint64 validUntil, PayeeRule[] calldata payees)
+    function policyMemo(address owner, address agent, PolicyTerms calldata terms, PayeeRule[] calldata payees)
         external
         view
-        returns (string memory)
+        returns (string memory memo)
     {
         uint64 version = _policies[owner][agent].version + 1;
-        return string(_withHex(POLICY_MEMO_PREFIX, policyDigest(owner, agent, version, validUntil, payees)));
+        memo = string(_withHex(POLICY_MEMO_PREFIX, policyDigest(owner, agent, version, terms, payees)));
     }
 
     /// @inheritdoc IQoreGuard
-    /// @dev Enforces: owner and agent nonzero and distinct; validUntil in the
-    ///      future; at most MAX_PAYEES payees, each nonzero, not the owner, not
-    ///      this contract, not repeated, with dailyCap > 0 and a 1..32 byte
-    ///      label; the native transaction unused, its memo equal to
-    ///      `policyMemo(...)`, and its ML-DSA-87 signature valid under the
-    ///      owner's registered key. `msg.sender` is irrelevant.
+    /// @dev Enforces: owner and agent nonzero and distinct; relayBy not passed;
+    ///      validUntil in the future; at most MAX_PAYEES payees, each nonzero,
+    ///      not the owner, not the agent, not this contract, not repeated, with
+    ///      dailyCap > 0 and a 1..32 byte label; the signed bytes unused, the
+    ///      memo equal to `policyMemo(...)`, and the ML-DSA-87 signature valid
+    ///      under the owner's registered key. `msg.sender` is irrelevant.
+    ///      agentDailyCap, budget and maxPaymentsPerDay may take any value
+    ///      (0 = no extra limit).
     function setPolicy(
         address owner,
         address agent,
-        uint64 validUntil,
+        PolicyTerms calldata terms,
         PayeeRule[] calldata payees,
         bytes calldata body,
         bytes calldata authInfo,
         bytes calldata classicalSig
     ) external nonReentrant {
-        _checkPolicy(owner, agent, validUntil, payees);
+        _checkPolicy(owner, agent, terms, payees);
 
-        Policy storage pol = _policies[owner][agent];
+        PolicyRecord storage pol = _policies[owner][agent];
         uint64 version = pol.version + 1;
-        bytes32 digest = policyDigest(owner, agent, version, validUntil, payees);
+        bytes32 digest = policyDigest(owner, agent, version, terms, payees);
         (bytes32 nativeTx, bytes memory pubkey) = _authenticateOwner(owner, digest, body, authInfo, classicalSig);
 
         if (version == 1) {
@@ -271,13 +305,19 @@ contract QoreGuard is IQoreGuard {
             agents.push(agent);
         }
         pol.version = version;
-        pol.validUntil = validUntil;
+        pol.validUntil = terms.validUntil;
         pol.updatedAt = uint64(block.timestamp);
+        pol.relayBy = terms.relayBy;
         pol.nativeTx = nativeTx;
+        pol.digest = digest;
+        pol.agentDailyCap = terms.agentDailyCap;
+        pol.budget = terms.budget;
+        pol.budgetUsed = 0; // the budget is per version
+        pol.maxPaymentsPerDay = terms.maxPaymentsPerDay;
 
         PayeeRule[] storage list = _payees[owner][agent][version];
         mapping(address => uint128) storage caps = _caps[owner][agent][version];
-        for (uint256 i; i < payees.length; ++i) {
+        for (uint256 i = 0; i < payees.length; ++i) {
             PayeeRule calldata r = payees[i];
             PayeeRule storage s = list.push();
             s.payee = r.payee;
@@ -286,7 +326,7 @@ contract QoreGuard is IQoreGuard {
             caps[r.payee] = r.dailyCap;
         }
 
-        emit PolicySet(owner, agent, version, validUntil, payees, nativeTx, keccak256(pubkey));
+        emit PolicySet(owner, agent, version, terms, payees, nativeTx, keccak256(pubkey), digest);
     }
 
     // ───────────────────────── Agent actions ─────────────────────────
@@ -331,14 +371,14 @@ contract QoreGuard is IQoreGuard {
         uint256 purposeLength = bytes(p.purpose).length;
         if (purposeLength == 0 || purposeLength > MAX_PURPOSE_BYTES) revert BadPurposeLength(purposeLength);
 
-        Policy storage pol = _policies[p.owner][p.agent];
+        PolicyRecord storage pol = _policies[p.owner][p.agent];
         uint64 version = pol.version;
         if (version == 0) revert NoPolicy(p.owner, p.agent);
         if (block.timestamp > pol.validUntil) revert PolicyExpired(p.owner, p.agent, pol.validUntil);
         uint128 cap = _caps[p.owner][p.agent][version][p.payee];
         if (cap == 0) revert PayeeNotAllowed(p.owner, p.agent, p.payee);
 
-        uint64 today = uint64(block.timestamp / 1 days);
+        uint64 today = _today();
         DaySpend storage spend = _spent[p.owner][p.agent][p.payee];
         uint256 spent = spend.day == today ? spend.amount : 0;
         // Compare with what is left instead of adding: nothing can overflow,
@@ -444,8 +484,25 @@ contract QoreGuard is IQoreGuard {
     }
 
     /// @inheritdoc IQoreGuard
-    function policyOf(address owner, address agent) external view returns (Policy memory) {
-        return _policies[owner][agent];
+    /// @dev budgetUsed counts the current version; agentSpentToday and
+    ///      agentPaymentsToday count the current UTC day (zero after rollover).
+    function policyOf(address owner, address agent) external view returns (Policy memory policy) {
+        PolicyRecord storage pol = _policies[owner][agent];
+        policy.version = pol.version;
+        policy.validUntil = pol.validUntil;
+        policy.updatedAt = pol.updatedAt;
+        policy.relayBy = pol.relayBy;
+        policy.nativeTx = pol.nativeTx;
+        policy.digest = pol.digest;
+        policy.agentDailyCap = pol.agentDailyCap;
+        policy.budget = pol.budget;
+        policy.budgetUsed = pol.budgetUsed;
+        policy.maxPaymentsPerDay = pol.maxPaymentsPerDay;
+        AgentDay memory today = pol.today;
+        if (today.day == _today()) {
+            policy.agentSpentToday = today.amount;
+            policy.agentPaymentsToday = today.count;
+        }
     }
 
     /// @inheritdoc IQoreGuard
@@ -458,7 +515,7 @@ contract QoreGuard is IQoreGuard {
     {
         payees = _payees[owner][agent][_policies[owner][agent].version];
         spentToday = new uint256[](payees.length);
-        uint64 today = uint64(block.timestamp / 1 days);
+        uint64 today = _today();
         for (uint256 i; i < payees.length; ++i) {
             DaySpend storage s = _spent[owner][agent][payees[i].payee];
             if (s.day == today) spentToday[i] = s.amount;
@@ -533,14 +590,20 @@ contract QoreGuard is IQoreGuard {
 
     // ─────────────────────────── Internals ───────────────────────────
 
-    function _checkPolicy(address owner, address agent, uint64 validUntil, PayeeRule[] calldata payees) private view {
+    function _checkPolicy(address owner, address agent, PolicyTerms calldata terms, PayeeRule[] calldata payees)
+        private
+        view
+    {
         if (owner == address(0)) revert ZeroOwner();
         if (agent == address(0)) revert ZeroAgent();
         if (agent == owner) revert AgentIsOwner(agent);
-        if (validUntil <= block.timestamp) revert ValidUntilInPast(validUntil);
+        // slither-disable-next-line timestamp -- minutes-scale deadline; validator drift is irrelevant
+        if (block.timestamp > terms.relayBy) revert ProofExpired(terms.relayBy);
+        // slither-disable-next-line timestamp -- day-scale expiry
+        if (terms.validUntil <= block.timestamp) revert ValidUntilInPast(terms.validUntil);
         uint256 n = payees.length;
         if (n > MAX_PAYEES) revert TooManyPayees(n);
-        for (uint256 i; i < n; ++i) {
+        for (uint256 i = 0; i < n; ++i) {
             PayeeRule calldata r = payees[i];
             address payee = r.payee;
             if (payee == address(0)) revert ZeroPayee(i);
@@ -619,6 +682,11 @@ contract QoreGuard is IQoreGuard {
         // other than 0 or 1, so a misbehaving precompile can never read as valid.
         if (ret.length != 32) revert PqcPrecompileUnavailable();
         return abi.decode(ret, (bool));
+    }
+
+    /// The current UTC day number (days since 1970-01-01).
+    function _today() private view returns (uint64) {
+        return uint64(block.timestamp / 1 days);
     }
 
     /// How many items a page starting `offset` from the newest holds. Never
