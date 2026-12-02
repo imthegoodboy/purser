@@ -114,6 +114,7 @@ Claude Code (from the repo folder, `.mcp.json` is included) or any MCP client:
 | --- | --- |
 | `guard_status` | Session key state and expiry, chain limits, payees and what is left today, problems |
 | `list_payees` | The payees the owner allowed |
+| `list_payments` | This agent's receipts: amount, payee, purpose, invoice ref, intent id |
 | `pay` | Pay an allowed payee (ML-DSA-87 intent + session key, enforced by chain and contract) |
 | `fetch_paid` | GET a URL; if it answers HTTP 402 with a QoreGuard payment request, pay up to `max_qor` and fetch again |
 | `send_note` | Post a signed note to the owner (verified on chain) |
