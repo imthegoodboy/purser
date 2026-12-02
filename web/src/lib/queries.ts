@@ -11,6 +11,8 @@ import { isUnguardedSpend, isRefusedAttempt, sessionExecutions, type SessionExec
 import { GUARD } from "./config";
 import { paymentCount, paymentsToday, recentNotes, recentPayments, type NoteRecord, type Payment } from "./guard";
 import { ownerMessages } from "./messages";
+import { recentRequests, type ApprovalRequest } from "./approvals";
+import { HAS_APPROVALS } from "./contract";
 
 export interface OwnerRef {
   address: string;
@@ -115,6 +117,18 @@ export function useNotes(owner?: OwnerRef) {
   });
 }
 
+/** Payment requests waiting for (or decided by) the owner; empty until contract v2. */
+export function useApprovals(owner?: OwnerRef) {
+  const q = useQuery({
+    queryKey: ["approvals", owner?.address],
+    enabled: !!owner && deployed && HAS_APPROVALS,
+    refetchInterval: 15_000,
+    queryFn: (): Promise<ApprovalRequest[]> => recentRequests(owner!.evm, 0n, 50n),
+  });
+  const all = q.data ?? [];
+  return { q, all, pending: all.filter((r) => r.status === "pending"), available: deployed && HAS_APPROVALS };
+}
+
 export function useMessages(owner?: OwnerRef) {
   return useQuery({
     queryKey: ["messages", owner?.address],
@@ -128,7 +142,7 @@ export function useMessages(owner?: OwnerRef) {
 export function useRefreshOwner(owner?: OwnerRef) {
   const qc = useQueryClient();
   return useCallback(() => {
-    for (const k of ["owner-chain", "agents", "today", "alerts", "payments-all", "notes", "messages", "agent", "balance"]) {
+    for (const k of ["owner-chain", "agents", "today", "alerts", "payments-all", "notes", "messages", "agent", "balance", "approvals"]) {
       void qc.invalidateQueries({ queryKey: [k, owner?.address] });
     }
   }, [qc, owner?.address]);
