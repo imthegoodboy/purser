@@ -11,3 +11,4 @@ export * from "./evm.ts";
 export * from "./tx.ts";
 export * from "./deployment.ts";
 export * from "./activity.ts";
+export * from "./signer.ts";
