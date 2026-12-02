@@ -19,7 +19,9 @@ import { messagePqSignBytes, pqSign } from "@qorechain/qoresign";
 import { bytesToHex, decodeErrorResult, encodeFunctionData, hexToBytes, isHex, keccak256, type Address, type Hex } from "viem";
 import { toEvm, toQor } from "./address.ts";
 import { GAS_PRICE_UQOR, txUrl, type Network } from "./config.ts";
-import { Guard, QOREGUARD_ABI, publicClient, type Note, type PaymentIntent } from "./guard.ts";
+import { Guard, QOREGUARD_ABI, REQUEST_STATUS, publicClient, type ApprovalRequest, type Note, type PaymentIntent } from "./guard.ts";
+import { ensureEvmWindow, sendContractTx } from "./evm.ts";
+import { evmWindowStatus } from "@qorechain/evm";
 import { broadcast, ChainRefusal, hybridVerified, TxPending, waitForTx } from "./native.ts";
 import { balanceUqor } from "./rest.ts";
 import { sessionExecutions } from "./activity.ts";
@@ -124,7 +126,21 @@ export interface GuardStatus {
     validUntil: number;
     expired: boolean;
     payees: { address: Address; label: string; dailyCapUqor: bigint; spentTodayUqor: bigint; leftTodayUqor: bigint }[];
+    /** Most this agent may pay per UTC day across payees (0 = only the payee caps). */
+    agentDailyCapUqor: bigint;
+    agentSpentTodayUqor: bigint;
+    /** Total budget under this policy version (0 = none) and what is used. */
+    budgetUqor: bigint;
+    budgetUsedUqor: bigint;
+    maxPaymentsPerDay: number;
+    paymentsToday: number;
+    /** Payments above this need an owner-approved request (0 = never). */
+    approvalAboveUqor: bigint;
   } | null;
+  /** The agent's own scoped EVM window (used for notes, approval requests, relaying policies). */
+  window: { live: boolean; scopedToPurser: boolean; remainingTxs: bigint; remainingValueUqor: bigint; remainingBlocks: bigint; targets: string[] } | null;
+  /** This agent's approval requests that are still pending or approved and unused. */
+  approvals: { id: Hex; status: string; payee: Address; amountUqor: bigint; purpose: string; expiresAt: number }[];
   /** Paid through Purser from this owner today (UTC), across all agents. */
   spentTodayUqor: bigint;
   /** Paid through Purser today (UTC) by this agent. */
@@ -174,6 +190,10 @@ export class PurserAgent {
       this.guard.recentPayments(this.ownerEvm, 0, 50).catch(() => []),
       sessionExecutions(this.net, this.ownerQor, this.guard.address, 50).catch(() => []),
     ]);
+    const [win, requests] = await Promise.all([
+      evmWindowStatus({ rest: this.net.rest, address: this.keys.identity.cosmos }).catch(() => null),
+      this.guard.recentRequests(this.ownerEvm, 0, 50).catch(() => [] as const),
+    ]);
     // Spends outside Purser by keys that can still act (linked, not revoked, not expired).
     const liveKeys = new Set(auths.filter((a) => !a.revoked && Number(a.expiryUnix) > now).map((a) => a.pubkeyHex.toLowerCase()));
     const outside = execs.filter((e) => !e.guarded && e.success && e.amountUqor > 0n && liveKeys.has(e.pubkey.toLowerCase()));
@@ -199,8 +219,29 @@ export class PurserAgent {
               const spent = weiToUqorFloor(s);
               return { address: r.payee, label: r.label, dailyCapUqor: cap, spentTodayUqor: spent, leftTodayUqor: cap > spent ? cap - spent : 0n };
             }),
+            agentDailyCapUqor: weiToUqorFloor(policy.agentDailyCap ?? 0n),
+            agentSpentTodayUqor: weiToUqorFloor(policy.agentSpentToday ?? 0n),
+            budgetUqor: weiToUqorFloor(policy.budget ?? 0n),
+            budgetUsedUqor: weiToUqorFloor(policy.budgetUsed ?? 0n),
+            maxPaymentsPerDay: Number(policy.maxPaymentsPerDay ?? 0),
+            paymentsToday: Number(policy.agentPaymentsToday ?? 0),
+            approvalAboveUqor: weiToUqorFloor(policy.approvalAbove ?? 0n),
           }
         : null;
+    const windowView = win?.found
+      ? {
+          live: !!win.live,
+          scopedToPurser: !win.nativeOnly && win.allowedTargets.some((a: string) => a.toLowerCase() === this.guard.address.toLowerCase()),
+          remainingTxs: BigInt(win.remainingTxs ?? 0),
+          remainingValueUqor: BigInt(win.remainingValue ?? 0),
+          remainingBlocks: BigInt(win.remainingBlocks ?? 0),
+          targets: win.allowedTargets as string[],
+        }
+      : null;
+    const mine = requests.filter((r) => r.request.agent.toLowerCase() === this.agentEvm.toLowerCase());
+    const approvals = mine
+      .map((r) => ({ id: r.requestId, status: REQUEST_STATUS[r.status] ?? "none", payee: r.request.payee, amountUqor: weiToUqorFloor(r.request.amount), purpose: r.request.purpose, expiresAt: Number(r.request.expiresAt) }))
+      .filter((r) => (r.status === "pending" || r.status === "approved") && r.expiresAt > now);
 
     const problems: string[] = [];
     const alertsEarly: string[] = [];
@@ -213,12 +254,12 @@ export class PurserAgent {
     else if (policyView.expired) problems.push("The owner's payee policy for this agent has expired.");
     else if (!policyView.payees.length) problems.push("The owner's policy allows no payees (the agent is frozen).");
     if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (purser register).");
-    const alerts: string[] = [...alertsEarly];
-    if (outside.length)
-      alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through Purser (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
     const perAction = BigInt(Math.ceil(ENVELOPE_GAS * GAS_PRICE_UQOR));
     if (gasBal < perAction) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees, less than one action (~${formatQor(perAction)}); send it some testnet QOR.`);
     else if (gasBal < perAction * 5n) alertsEarly.push(`Fees are running low: about ${gasBal / perAction} actions left (${formatQor(gasBal)}).`);
+    const alerts: string[] = [...alertsEarly];
+    if (outside.length)
+      alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through Purser (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
 
     return {
       owner: { address: this.ownerQor, evm: this.ownerEvm, balanceUqor: ownerBal },
@@ -233,6 +274,8 @@ export class PurserAgent {
         totalUqor: outside.reduce((s, e) => s + e.amountUqor, 0n),
         latest: outside[0] ? { txHash: outside[0].txHash, to: outside[0].to, amountUqor: outside[0].amountUqor, time: outside[0].time } : undefined,
       },
+      window: windowView,
+      approvals,
       problems,
       alerts,
     };
@@ -362,12 +405,22 @@ export class PurserAgent {
         throw new ChainRefusal(`Only ${formatQor(p.leftTodayUqor)} of today's ${formatQor(p.dailyCapUqor)} limit for ${p.label} is left.`);
     }
 
+    const policy = await this.guard.policyOf(this.ownerEvm, this.agentEvm);
+    const ref: Hex = input.ref ?? `0x${"00".repeat(32)}`;
+    if (!input.skipChecks && policy.approvalAbove > 0n && uqorToWei(input.amountUqor) > policy.approvalAbove) {
+      const approved = await this.findApproved(payee, uqorToWei(input.amountUqor), ref, purpose);
+      if (!approved)
+        throw new ChainRefusal(
+          `${formatQor(input.amountUqor)} is above the ${formatQor(weiToUqorFloor(policy.approvalAbove))} the owner approves by hand. Call request_approval with the same payee, amount, purpose and ref, then pay again once the owner approves it.`,
+        );
+    }
     const intent: PaymentIntent = {
       owner: this.ownerEvm,
       agent: this.agentEvm,
       payee,
       amount: uqorToWei(input.amountUqor),
-      ref: input.ref ?? `0x${"00".repeat(32)}`,
+      ref,
+      version: policy.version,
       deadline: BigInt(Math.floor(Date.now() / 1000) + INTENT_TTL_SECONDS),
       salt: randomSalt(),
       purpose,
@@ -389,6 +442,13 @@ export class PurserAgent {
     };
   }
 
+  /** Open (or reuse) the agent's own scoped EVM window: Purser contract only, few txs, fee-sized value. */
+  async ensureWindow() {
+    await ensureEvmWindow(this.net, this.keys.identity, this.guard.address, 0n);
+    return evmWindowStatus({ rest: this.net.rest, address: this.keys.identity.cosmos });
+  }
+
+  /** A signed note to the owner, sent from the agent's own scoped EVM window. */
   async note(text: string) {
     const t = text.trim();
     const n = new TextEncoder().encode(t).length;
@@ -396,13 +456,69 @@ export class PurserAgent {
     const note: Note = { owner: this.ownerEvm, agent: this.agentEvm, salt: randomSalt(), text: t };
     const [message, noteId] = await Promise.all([this.guard.noteMessage(note), this.guard.noteId(note)]);
     const agentSig = this.signQoreSign(message);
-    const data = encodeFunctionData({ abi: QOREGUARD_ABI, functionName: "postNote", args: [note, agentSig] });
-    await this.simulate(data, 0n);
-    const r = await this.execute(data, 0n, "purser note", () => this.guard.noteUsed(noteId));
+    const r = await this.viaWindow("postNote", [note, agentSig]);
     return { ...r, noteId, signedMessage: message, explorer: txUrl(r.txHash) };
   }
-}
 
+  /**
+   * Ask the owner to approve a payment above their threshold. Signed with the
+   * agent's ML-DSA-87 key and recorded on chain from the agent's own window;
+   * the owner approves with one QoreX signature, then `pay` with the same
+   * payee, amount, ref and purpose goes through once.
+   */
+  async requestApproval(input: { payee: string; amountUqor: bigint; purpose: string; ref?: Hex; expiresInMinutes?: number }) {
+    const purpose = input.purpose.trim();
+    const pb = new TextEncoder().encode(purpose).length;
+    if (!pb || pb > MAX_PURPOSE_BYTES) throw new Error(`purpose must be 1 to ${MAX_PURPOSE_BYTES} bytes`);
+    if (input.amountUqor <= 0n) throw new Error("amount must be more than 0");
+    const minutes = Math.min(Math.max(input.expiresInMinutes ?? 120, 5), 24 * 60);
+    const r: ApprovalRequest = {
+      owner: this.ownerEvm,
+      agent: this.agentEvm,
+      payee: await this.resolvePayee(input.payee),
+      amount: uqorToWei(input.amountUqor),
+      ref: input.ref ?? `0x${"00".repeat(32)}`,
+      expiresAt: BigInt(Math.floor(Date.now() / 1000) + minutes * 60),
+      salt: randomSalt(),
+      purpose,
+    };
+    const [message, requestId] = await Promise.all([this.guard.requestMessage(r), this.guard.requestId(r)]);
+    const agentSig = this.signQoreSign(message);
+    const sent = await this.viaWindow("requestApproval", [r, agentSig]);
+    return { ...sent, requestId, request: r, signedMessage: message, explorer: txUrl(sent.txHash) };
+  }
+
+  /** An approved, unused, unexpired request matching exactly what the agent wants to pay. */
+  async findApproved(payee: Address, amountWei: bigint, ref: Hex, purpose: string) {
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const rows = await this.guard.recentRequests(this.ownerEvm, 0, 50).catch(() => []);
+    return rows.find(
+      (v) =>
+        REQUEST_STATUS[v.status] === "approved" &&
+        v.request.expiresAt > now &&
+        v.request.agent.toLowerCase() === this.agentEvm.toLowerCase() &&
+        v.request.payee.toLowerCase() === payee.toLowerCase() &&
+        v.request.amount === amountWei &&
+        v.request.ref.toLowerCase() === ref.toLowerCase() &&
+        v.request.purpose === purpose,
+    );
+  }
+
+  /** Send a Purser call from the agent identity inside its own scoped EVM window. */
+  private viaWindow(functionName: "postNote" | "requestApproval", args: readonly unknown[]) {
+    const run = this.execQueue.then(async () => {
+      try {
+        const r = await sendContractTx(this.net, this.keys.identity, { address: this.guard.address, abi: QOREGUARD_ABI as any, functionName, args });
+        return { txHash: r.hash as string, gasUsed: r.gasUsed, pqcVerified: false, window: true as const };
+      } catch (e) {
+        const why = decodeRevert((e as any)?.cause?.data ?? (e as any)?.data) ?? (e as Error).message.split("\n")[0];
+        throw new ChainRefusal(/^the Purser/i.test(why) ? why.replace(/^t/, "T") : `Purser contract refused it: ${why}`);
+      }
+    });
+    this.execQueue = run.catch(() => undefined);
+    return run;
+  }
+}
 function randomSalt(): bigint {
   const b = crypto.getRandomValues(new Uint8Array(8));
   return BigInt(bytesToHex(b));
@@ -441,6 +557,29 @@ function explainGuardError(name: string, a: readonly unknown[]): string {
       return `the Purser contract refused it: ${a[0]} has no ML-DSA-87 key registered on chain`;
     case "CallerNotOwner":
       return "the Purser contract refused it: the intent names another owner";
+    case "AgentDailyCapExceeded":
+      return `the Purser contract refused it: the agent has paid ${q(a[0])} today across all payees; ${q(a[1])} more would pass its ${q(a[2])} daily cap`;
+    case "BudgetExceeded":
+      return `the Purser contract refused it: ${q(a[0])} of this policy's ${q(a[2])} budget is used; ${q(a[1])} more would pass it`;
+    case "DailyPaymentCountExceeded":
+      return `the Purser contract refused it: the agent already made ${String(a[0])} of its ${String(a[1])} payments allowed today`;
+    case "ApprovalRequired":
+      return `the Purser contract refused it: ${q(a[0])} is above the ${q(a[1])} the owner approves by hand; use request_approval first`;
+    case "StaleIntent":
+      return "the Purser contract refused it: the owner changed the policy since this payment was signed; check guard_status and pay again";
+    case "DeadlineTooFar":
+      return "the Purser contract refused it: the signed payment intent was valid for too long (at most 1 hour)";
+    case "ProofExpired":
+      return "the Purser contract refused it: the owner's signed policy was not delivered before its relay deadline; sign it again";
+    case "ProofAlreadyUsed":
+      return "the Purser contract refused it: this owner signature was already used";
+    case "PayeeIsAgent":
+      return "the Purser contract refused it: an agent cannot be its own payee";
+    case "CallerNotOwnerOrAgent":
+      return "the Purser contract refused it: only the owner's account or the agent itself may send this";
+    case "RequestNotPending":
+    case "RequestExpired":
+      return `the Purser contract refused it: the approval request is no longer pending (${name})`;
     case "TransferFailed":
       return `the Purser contract refused it: the payee ${a[0]} did not accept the transfer`;
     default:
