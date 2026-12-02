@@ -5,6 +5,7 @@ import { nativeBalance, pqcKeyStatus, waitForNativeTx } from "../lib/chain";
 import { explorerTx, GUARD, LIMITS, MEMO, NETWORK } from "../lib/config";
 import { contractErrorText } from "../lib/errors";
 import { byteLength, errorText, formatDate, formatQor, fromUnix, parseQor, qorInput, uqorToWei, weiToUqor } from "../lib/format";
+import { TERM_FIELDS } from "../lib/contract";
 import { GUARD_V2, policyMemo, RELAY_WINDOW_S, type PayeeRule, type Policy, type PolicyTerms } from "../lib/guard";
 import { assertAccount, signMemo, WalletError } from "../lib/qorex";
 import { relayerHealth, relayPolicy, RelayError, type RelayResult } from "../lib/relayClient";
@@ -76,6 +77,8 @@ export function PolicyEditor({
   const [until, setUntil] = useState(dateInput(defaultUntil));
   const [agentCap, setAgentCap] = useState(currentPolicy?.agentDailyCap ? qorInput(weiToUqor(currentPolicy.agentDailyCap)) : "");
   const [budget, setBudget] = useState(currentPolicy?.budget ? qorInput(weiToUqor(currentPolicy.budget)) : "");
+  const [approveAbove, setApproveAbove] = useState(currentPolicy?.approvalAbove ? qorInput(weiToUqor(currentPolicy.approvalAbove)) : "");
+  const [maxPerDay, setMaxPerDay] = useState(currentPolicy?.maxPaymentsPerDay ? currentPolicy.maxPaymentsPerDay.toString() : "");
   const [touched, setTouched] = useState(false);
   const [run, setRun] = useState<RunState>({ phase: "idle" });
   const [signed, setSigned] = useState<{ txHash: string; payees: PayeeRule[]; terms: PolicyTerms }>();
@@ -105,15 +108,21 @@ export function PolicyEditor({
 
   const validUntil = until ? endOfDay(until) : 0;
   const untilError = !until ? "Choose an end date." : validUntil <= Date.now() / 1000 ? "Choose a date in the future." : undefined;
+  const has = (f: string) => GUARD_V2 && TERM_FIELDS.has(f);
   const agentCapParsed = optionalQor(agentCap);
   const budgetParsed = optionalQor(budget);
-  const termsOk = !GUARD_V2 || (!agentCapParsed.error && !budgetParsed.error);
+  const approveParsed = optionalQor(approveAbove);
+  const maxPerDayError = maxPerDay.trim() && !/^d{1,6}$/.test(maxPerDay.trim()) ? "A whole number of payments." : undefined;
+  const termsOk =
+    (!has("agentDailyCap") || !agentCapParsed.error) && (!has("budget") || !budgetParsed.error) && (!has("approvalAbove") || !approveParsed.error) && (!has("maxPaymentsPerDay") || !maxPerDayError);
   const formOk = checked.every((c) => c.ok) && !untilError && termsOk;
   const busy = !["idle", "done", "failed"].includes(run.phase);
 
   const payees: PayeeRule[] = checked.filter((c) => c.ok).map((c) => ({ payee: c.party!.evm, label: c.row.label.trim(), dailyCap: uqorToWei(c.cap!) }));
-  const agentCapU = GUARD_V2 ? (agentCapParsed.value ?? 0n) : 0n;
-  const budgetU = GUARD_V2 ? (budgetParsed.value ?? 0n) : 0n;
+  const agentCapU = has("agentDailyCap") ? (agentCapParsed.value ?? 0n) : 0n;
+  const budgetU = has("budget") ? (budgetParsed.value ?? 0n) : 0n;
+  const approveU = has("approvalAbove") ? (approveParsed.value ?? 0n) : 0n;
+  const maxPerDayN = has("maxPaymentsPerDay") && maxPerDay.trim() && !maxPerDayError ? BigInt(maxPerDay.trim()) : 0n;
 
   const update = (id: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
@@ -134,7 +143,7 @@ export function PolicyEditor({
     setTouched(true);
     if (!formOk || !GUARD.address) return;
     const now = Math.floor(Date.now() / 1000);
-    const terms: PolicyTerms = { validUntil: BigInt(validUntil), relayBy: BigInt(now + RELAY_WINDOW_S), agentDailyCap: uqorToWei(agentCapU), budget: uqorToWei(budgetU) };
+    const terms: PolicyTerms = { validUntil: BigInt(validUntil), relayBy: BigInt(now + RELAY_WINDOW_S), agentDailyCap: uqorToWei(agentCapU), budget: uqorToWei(budgetU), maxPaymentsPerDay: maxPerDayN, approvalAbove: uqorToWei(approveU) };
     const p = payees;
     setRun({ phase: "checking" });
     try {
@@ -187,8 +196,10 @@ export function PolicyEditor({
         ? "Your agent may pay nobody."
         : `Your agent may pay only ${payees.map((p) => `${p.label} (up to ${formatQor(weiToUqor(p.dailyCap))} a day)`).join(", ")}.`;
     const extra: string[] = [];
-    if (GUARD_V2 && agentCapU > 0n) extra.push(`At most ${formatQor(agentCapU)} a day across all payees.`);
-    if (GUARD_V2 && budgetU > 0n) extra.push(`At most ${formatQor(budgetU)} in total under this policy.`);
+    if (agentCapU > 0n) extra.push(`At most ${formatQor(agentCapU)} a day across all payees.`);
+    if (maxPerDayN > 0n) extra.push(`At most ${maxPerDayN.toString()} payment${maxPerDayN === 1n ? "" : "s"} a day.`);
+    if (budgetU > 0n) extra.push(`At most ${formatQor(budgetU)} in total under this policy.`);
+    if (approveU > 0n) extra.push(`Any payment above ${formatQor(approveU)} waits for your approval in QoreX.`);
     return `${who} ${extra.join(" ")} Until ${formatDate(new Date(validUntil * 1000))}.`;
   })();
 
@@ -297,7 +308,7 @@ export function PolicyEditor({
           />
           {touched && untilError ? <span className="error">{untilError}</span> : <span className="hint">No payments after the end of this day.</span>}
         </div>
-        {GUARD_V2 && (
+        {has("agentDailyCap") && (
           <>
             <div className="field">
               <label htmlFor="agent-cap">Most this agent may pay per day</label>
@@ -316,6 +327,10 @@ export function PolicyEditor({
               </div>
               {agentCapParsed.error ? <span className="error">{agentCapParsed.error}</span> : <span className="hint">Across all payees. Optional.</span>}
             </div>
+          </>
+        )}
+        {has("budget") && (
+          <>
             <div className="field">
               <label htmlFor="budget">Total budget for this policy</label>
               <div className="input-group">
@@ -334,6 +349,41 @@ export function PolicyEditor({
               {budgetParsed.error ? <span className="error">{budgetParsed.error}</span> : <span className="hint">Until the policy ends. Optional.</span>}
             </div>
           </>
+        )}
+        {has("maxPaymentsPerDay") && (
+          <div className="field">
+            <label htmlFor="max-per-day">Max payments per day</label>
+            <input
+              id="max-per-day"
+              className="input num"
+              inputMode="numeric"
+              placeholder="No limit"
+              value={maxPerDay}
+              aria-invalid={!!maxPerDayError}
+              onChange={(e) => setMaxPerDay(e.target.value)}
+              disabled={busy}
+            />
+            {maxPerDayError ? <span className="error">{maxPerDayError}</span> : <span className="hint">Counted per UTC day. Optional.</span>}
+          </div>
+        )}
+        {has("approvalAbove") && (
+          <div className="field">
+            <label htmlFor="approve-above">Ask me to approve payments above</label>
+            <div className="input-group">
+              <input
+                id="approve-above"
+                className="input num"
+                inputMode="decimal"
+                placeholder="Never ask"
+                value={approveAbove}
+                aria-invalid={!!approveParsed.error}
+                onChange={(e) => setApproveAbove(e.target.value)}
+                disabled={busy}
+              />
+              <span className="affix">QOR</span>
+            </div>
+            {approveParsed.error ? <span className="error">{approveParsed.error}</span> : <span className="hint">You approve each one in QoreX. Optional.</span>}
+          </div>
         )}
       </div>
 
