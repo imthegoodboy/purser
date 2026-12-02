@@ -1,9 +1,9 @@
 {
-  "name": "@qoreguard/core",
+  "name": "@purser/core",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "QoreGuard chain library: agent keys, on-chain limits, payments, signed reports and owner instructions on QoreChain.",
+  "description": "Purser chain library: agent keys, on-chain limits, payments, signed reports and owner instructions on QoreChain.",
   "exports": {
     ".": "./src/index.ts"
   },

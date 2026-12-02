@@ -1,12 +1,12 @@
 {
-  "name": "qoreguard-mcp",
+  "name": "purser-mcp",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "QoreGuard MCP server and CLI: a post-quantum wallet an AI agent can use but cannot abuse (QoreChain testnet).",
+  "description": "Purser MCP server and CLI: a post-quantum wallet an AI agent can use but cannot abuse (QoreChain testnet).",
   "license": "MIT",
   "bin": {
-    "qoreguard": "dist/qoreguard.mjs"
+    "purser": "dist/purser.mjs"
   },
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.mjs",
@@ -20,7 +20,7 @@
     "@noble/curves": "^1.9.7",
     "@qorechain/qoresign": "0.2.0",
     "@qorechain/sdk": "0.14.0",
-    "@qoreguard/core": "workspace:*",
+    "@purser/core": "workspace:*",
     "viem": "^2.58.8",
     "zod": "^4.6.7"
   },

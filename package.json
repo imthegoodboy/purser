@@ -1,8 +1,8 @@
 {
-  "name": "qoreguard",
+  "name": "purser",
   "private": true,
   "type": "module",
-  "description": "QoreGuard: a post-quantum wallet for AI agents. MCP server + on-chain limits on QoreChain.",
+  "description": "Purser: a post-quantum wallet for AI agents. MCP server + on-chain limits on QoreChain.",
   "license": "MIT",
   "packageManager": "pnpm@12.23.0",
   "scripts": {

@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "qoreguard": {
+    "purser": {
       "command": "node",
-      "args": ["mcp/dist/qoreguard.mjs", "mcp"]
+      "args": ["mcp/dist/purser.mjs", "mcp"]
     }
   }
 }

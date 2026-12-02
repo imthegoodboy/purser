@@ -300,15 +300,15 @@ importers:
       '@noble/curves':
         specifier: ^1.9.7
         version: 1.9.7
+      '@purser/core':
+        specifier: workspace:*
+        version: link:../core
       '@qorechain/qoresign':
         specifier: 0.2.0
         version: 0.2.0
       '@qorechain/sdk':
         specifier: 0.14.0
         version: 0.14.0(viem@2.58.8(typescript@5.9.3)(zod@4.6.7))
-      '@qoreguard/core':
-        specifier: workspace:*
-        version: link:../core
       viem:
         specifier: ^2.58.8
         version: 2.58.8(typescript@5.9.3)(zod@4.6.7)
