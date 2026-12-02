@@ -5,11 +5,12 @@
 import { getAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { estimateBlockAt, MAX_LOG_RANGE, publicClient } from "./chain";
 import { GUARD } from "./config";
+import { abiInputs, IS_V2 } from "./contract";
 import { startOfUtcDay } from "./format";
 
 export class NotDeployedError extends Error {
   constructor() {
-    super("The QoreGuard contract is not deployed yet.");
+    super("The Purser contract is not deployed yet.");
   }
 }
 
@@ -21,12 +22,10 @@ export function guardAddress(): Address {
 export const isDeployed = () => GUARD.address !== null;
 
 /* ── contract version, from the ABI shape (v2 adds policy terms and per-payer refs) ── */
-type AbiFn = { type: string; name?: string; inputs?: ReadonlyArray<{ type: string; name?: string }> };
-const fnInputs = (name: string) => ((GUARD.abi as unknown as readonly AbiFn[]).find((i) => i.type === "function" && i.name === name)?.inputs ?? []);
-/** policyMemo / setPolicy take PolicyTerms { validUntil, relayBy, agentDailyCap, budget } instead of a bare validUntil. */
-export const GUARD_V2 = fnInputs("policyMemo")[2]?.type === "tuple";
+/** policyMemo / setPolicy take PolicyTerms instead of a bare validUntil. */
+export const GUARD_V2 = IS_V2;
 /** paymentForRef(payee, owner, ref): a ref is paid once per payer. */
-export const REF_PER_PAYER = fnInputs("paymentForRef").length === 3;
+export const REF_PER_PAYER = abiInputs("paymentForRef").length === 3;
 
 const read = <T>(functionName: string, args: readonly unknown[] = []): Promise<T> =>
   publicClient.readContract({ address: guardAddress(), abi: GUARD.abi, functionName, args } as never) as Promise<T>;

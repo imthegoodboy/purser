@@ -1,5 +1,5 @@
-import { getAbiItem, getAddress, toFunctionSelector, type Address, type Hex } from "viem";
-import * as GENERATED from "../generated/qoreguard";
+import { getAbiItem, getAddress, toFunctionSelector, type Address } from "viem";
+import { BRAND, DEPLOYED, EXPORTED_SELECTORS, PROTOCOL } from "./contract";
 
 /** QoreChain testnet (qorechain-diana). Every endpoint sends CORS `*`. */
 export const NETWORK = {
@@ -14,11 +14,10 @@ export const NETWORK = {
   bech32Prefix: "qor",
 } as const;
 
-const generated = GENERATED.QOREGUARD;
-/** Selectors exported by the deploy script, if present (computed from the ABI otherwise). */
-const exported = GENERATED as unknown as { PAY_SELECTOR?: Hex; POSTNOTE_SELECTOR?: Hex };
+const generated = DEPLOYED;
+const exported = EXPORTED_SELECTORS;
 
-/** The QoreGuard contract, or `address: null` while it is not deployed. */
+/** The Purser (QoreGuard v1) contract, or `address: null` while it is not deployed. */
 export const GUARD = {
   address: generated.address ? getAddress(generated.address) : null,
   deployBlock: BigInt(generated.deployBlock ?? 0),
@@ -48,15 +47,15 @@ export const LIMITS = {
   defaultExpiryHours: 24,
   maxExpiryHours: 720,
   /** The spending rule's id on the owner's account. */
-  ruleId: "qoreguard",
+  ruleId: PROTOCOL.ruleId,
 } as const;
 
 export const MEMO = {
-  message: "qoreguard:msg:",
-  policy: "qoreguard:v1:policy:",
+  message: PROTOCOL.msg,
+  policy: PROTOCOL.policy,
 } as const;
 
-export const REPO = "https://github.com/imthegoodboy/qoreguard";
+export const REPO = BRAND.repo;
 
 export const explorerTx = (hash: string) => `${NETWORK.explorer}/tx/${hash}`;
 export const explorerAddress = (addr: string) => `${NETWORK.explorer}/address/${addr}`;
