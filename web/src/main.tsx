@@ -6,6 +6,7 @@ import { AppLayout, SiteLayout } from "./components/Layout";
 import { WalletProvider } from "./components/Wallet";
 import { AgentDetail } from "./pages/app/AgentDetail";
 import { Agents } from "./pages/app/Agents";
+import { Messages } from "./pages/app/Messages";
 import { Overview } from "./pages/app/Overview";
 import { Payments } from "./pages/app/Payments";
 import { Receipt } from "./pages/app/Receipt";
@@ -77,6 +78,7 @@ const router = createBrowserRouter([
       { path: "/app/agents", element: <Agents /> },
       { path: "/app/link", element: <LinkAgent /> },
       { path: "/app/payments", element: <Payments /> },
+      { path: "/app/messages", element: <Messages /> },
       { path: "/app/payments/:intentId", element: <Receipt /> },
       { path: "/app/agent/:agent", element: <AgentDetail /> },
       { path: "/app/agents/:agent", element: <AgentDetail /> },

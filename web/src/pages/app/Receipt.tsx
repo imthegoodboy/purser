@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { namesFrom, PageHeader, SectionCard, type OwnerCtx } from "../../components/AppBits";
-import { Empty, Hash, Icon, ICONS, LoadError, Pill, Skeleton } from "../../components/Bits";
+import { Empty, Hash, ICONS, LoadError, Pill, Skeleton } from "../../components/Bits";
 import { usePageMeta } from "../../components/Meta";
 import { OwnerGate, ReadOnlyBanner, useAppHref, useOwner } from "../../components/Owner";
 import { resolvePaymentTxs } from "../../lib/activity";
@@ -190,8 +190,8 @@ function ReceiptBody({ owner, id }: OwnerCtx & { id: string }) {
             </>
           ) : null}
           <p className="xs muted">
-            <Icon d={ICONS.info} size={13} /> A recorded payment already passed all three locks: the chain checked the session key’s caps, and the contract
-            checked the payee list and this signature before moving any QOR.
+            A recorded payment already passed all three locks: the chain checked the session key’s caps, and the contract checked the payee list and this
+            signature before moving any QOR.
           </p>
         </div>
       </SectionCard>
