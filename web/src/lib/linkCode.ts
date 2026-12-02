@@ -19,6 +19,8 @@ import { byteLength, truncateBytes } from "./format";
 
 /** The prefix the current MCP server prints; LINK_PREFIXES lists every accepted one (old qg1: codes too). */
 export const LINK_CODE_PREFIX = PROTOCOL.linkPrefix;
+/** Session-key labels on QoreChain hold up to 128 bytes. */
+const MAX_LABEL_BYTES = 128;
 
 export interface LinkCode {
   v: 1;
@@ -77,7 +79,7 @@ export function parseLinkCode(input: string): LinkCode {
   const pubkey = hexOf(json.pubkey, 32, "The session key");
   const proof = hexOf(json.proof, 64, "The possession proof");
   const label = typeof json.label === "string" ? json.label.trim() : "";
-  if (byteLength(label) > 64) throw new LinkCodeError("The agent’s label is longer than 64 bytes.");
+  if (byteLength(label) > MAX_LABEL_BYTES) throw new LinkCodeError(`The agent’s label is longer than ${MAX_LABEL_BYTES} bytes.`);
 
   return { v: 1, owner, agent, agentEvm, pubkey, proof, label };
 }
@@ -87,11 +89,11 @@ export { evmToQor };
 /**
  * The authenticator label written on chain. It carries the agent identity's
  * 0x address so the dashboard can tell which session key belongs to which
- * agent: "purser:0x<agent> <name>" (v1: "qg:0x…"), at most 64 bytes.
+ * agent: "purser:0x<agent> <name>" (v1: "qg:0x…"), at most 128 bytes.
  */
 export function authenticatorLabel(agentEvm: Address, name: string): string {
   const head = `${PROTOCOL.label}${agentEvm.toLowerCase()}`;
-  const rest = truncateBytes(name.replace(/\s+/g, " ").trim(), 64 - head.length - 1);
+  const rest = truncateBytes(name.replace(/\s+/g, " ").trim(), MAX_LABEL_BYTES - head.length - 1);
   return rest ? `${head} ${rest}` : head;
 }
 
