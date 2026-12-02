@@ -1982,7 +1982,8 @@ textarea.input {
   min-height: 100vh;
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr);
-  background: var(--page);
+  /* the sidebar column stays white below the sticky sidebar on long pages */
+  background: linear-gradient(90deg, var(--surface) calc(var(--side-w) - 1px), var(--border) calc(var(--side-w) - 1px), var(--border) var(--side-w), var(--page) var(--side-w));
 }
 .sidebar {
   position: sticky;
@@ -2675,6 +2676,7 @@ a.agent-name:hover {
   /* app shell collapses: top bar + bottom nav */
   .app {
     grid-template-columns: minmax(0, 1fr);
+    background: var(--page);
   }
   .sidebar {
     display: none;
