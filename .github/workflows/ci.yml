@@ -23,13 +23,13 @@ jobs:
         run: npx --yes pnpm@12.23.0 --filter contracts test
       - name: Core library (types + unit tests)
         run: |
-          npx --yes pnpm@12.23.0 --filter @qoreguard/core typecheck
-          npx --yes pnpm@12.23.0 --filter @qoreguard/core test
+          npx --yes pnpm@12.23.0 --filter @purser/core typecheck
+          npx --yes pnpm@12.23.0 --filter @purser/core test
       - name: MCP server (build + protocol tests over stdio)
         run: |
-          npx --yes pnpm@12.23.0 --filter qoreguard-mcp typecheck
-          npx --yes pnpm@12.23.0 --filter qoreguard-mcp build
-          npx --yes pnpm@12.23.0 --filter qoreguard-mcp test
+          npx --yes pnpm@12.23.0 --filter purser-mcp typecheck
+          npx --yes pnpm@12.23.0 --filter purser-mcp build
+          npx --yes pnpm@12.23.0 --filter purser-mcp test
       - name: Dashboard (types + production build)
         run: |
           npx --yes pnpm@12.23.0 --filter web typecheck
