@@ -1,0 +1,16 @@
+# Never upload secrets or local build state to Vercel
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+.qoreguard
+node_modules
+**/node_modules
+contracts/artifacts
+contracts/cache
+contracts/types
+**/dist
+!web/dist
+/demo
+*.log

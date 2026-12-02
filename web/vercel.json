@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "npx --yes pnpm@12.23.0 install --frozen-lockfile && node scripts/build-api.mjs",
+  "installCommand": "npx --yes pnpm@12.23.0 install --frozen-lockfile --filter web && node scripts/build-api.mjs",
   "buildCommand": "npx --yes pnpm@12.23.0 run build",
   "outputDirectory": "dist",
   "functions": {
