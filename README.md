@@ -83,7 +83,8 @@ The run also checks that check_transaction re-verifies the agent's ML-DSA-87 sig
 
 Also verified with a **real QoreX wallet**: a payee policy signed in QoreX and verified by
 the contract ([`325BB44F…`](https://explore.qore.network/tx/325BB44F8D97097EB06C739CF47BD0B010CC6C0509DB1BCA3461C59BF9772419), v1 contract),
-and an unscripted **Claude Code session** that paid a live HTTP 402 API: [docs/AGENT_RUN.md](docs/AGENT_RUN.md).
+and unscripted **Claude Code sessions** that paid a live HTTP 402 API and went through the
+approval flow: [docs/AGENT_RUN.md](docs/AGENT_RUN.md).
 
 ## Use it
 
