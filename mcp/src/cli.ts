@@ -10,7 +10,7 @@
  *   purser note <text…>                                signed note to the owner
  *   purser messages                                    the owner's signed instructions
  *   purser check <tx hash>                             explain a transaction
- *   purser mcp                                         run the MCP server on stdio
+ *   purser mcp [--http] [--port 3333] [--host 127.0.0.1]   run the MCP server (stdio, or Streamable HTTP)
  *
  * Owner commands (testnet; sign with PURSER_OWNER_MNEMONIC, a QoreX or SDK
  * mnemonic). Current QoreX builds refuse spending-rule messages from websites,
@@ -55,6 +55,7 @@ import {
 import { agentPath, createAgent, hasAgent, loadKeys, readAgentFile, setOwner } from "./keystore.ts";
 import { messagesText, statusText, txText } from "./format.ts";
 import { runStdio } from "./server.ts";
+import { runHttp } from "./http.ts";
 import { VERSION } from "./version.ts";
 
 const net = networkFromEnv();
@@ -172,8 +173,10 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   async check(argv) {
     console.log(txText(await checkTransaction(net, argv[0] ?? "", guardAddress())));
   },
-  async mcp() {
-    await runStdio();
+  async mcp(argv) {
+    const { one } = flags(argv);
+    if (one("http")) await runHttp({ port: Number(one("port") ?? "3333"), host: one("host") ?? "127.0.0.1", token: process.env.PURSER_MCP_TOKEN });
+    else await runStdio();
   },
   async owner(argv) {
     const [sub, ...rest] = argv;
@@ -244,7 +247,7 @@ function help() {
   purser whoami | register | link-code | status
   purser pay <payee> <QOR> <purpose…> [--ref 0x…]
   purser note <text…> | messages | check <tx hash>
-  purser mcp                                         run the MCP server (stdio)
+  purser mcp [--http --port 3333]                       run the MCP server (stdio, or Streamable HTTP)
   purser owner keys|link|limits|policy|message|revoke   owner commands (PURSER_OWNER_MNEMONIC)`;
   console.log(doc);
 }
