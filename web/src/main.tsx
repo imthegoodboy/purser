@@ -9,7 +9,7 @@ import { Agents } from "./pages/app/Agents";
 import { Overview } from "./pages/app/Overview";
 import { Home } from "./pages/Home";
 import { HowItWorks } from "./pages/HowItWorks";
-import { LinkAgent } from "./pages/LinkAgent";
+import { LinkAgent } from "./pages/app/LinkAgent";
 import { Mcp } from "./pages/Mcp";
 import { NotFound } from "./pages/NotFound";
 import { Verify } from "./pages/Verify";
