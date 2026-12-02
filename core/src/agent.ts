@@ -172,7 +172,9 @@ export class QoreGuardAgent {
       this.guard.recentPayments(this.ownerEvm, 0, 50).catch(() => []),
       sessionExecutions(this.net, this.ownerQor, this.guard.address, 50).catch(() => []),
     ]);
-    const outside = execs.filter((e) => !e.guarded && e.success && e.amountUqor > 0n);
+    // Spends outside QoreGuard by keys that can still act (linked, not revoked, not expired).
+    const liveKeys = new Set(auths.filter((a) => !a.revoked && Number(a.expiryUnix) > now).map((a) => a.pubkeyHex.toLowerCase()));
+    const outside = execs.filter((e) => !e.guarded && e.success && e.amountUqor > 0n && liveKeys.has(e.pubkey.toLowerCase()));
 
     const me = auths.find((a) => a.pubkeyHex.toLowerCase() === this.sessionPubkeyHex);
     const expiresAt = me ? Number(me.expiryUnix) : null;
@@ -208,7 +210,7 @@ export class QoreGuardAgent {
     if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (qoreguard register).");
     const alerts: string[] = [];
     if (outside.length)
-      alerts.push(`${outside.length} recent session-key transfer(s) from the owner's account did not go through QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
+      alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
     if (gasBal < 200_000n) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees; send it some testnet QOR.`);
 
     return {
