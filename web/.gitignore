@@ -1,0 +1,6 @@
+.vercel
+.env*
+!.env.example
+server/dist/
+# the root .gitignore ignores demo/ folders; the demo API route is source
+!api/demo/
