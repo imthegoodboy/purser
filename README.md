@@ -9,7 +9,7 @@ A purser is the officer who keeps a ship's money: they spend it for the crew, by
 captain's rules, and keep the books. That is the job we give the agent.
 
 - **Live app:** https://purser-wallet.vercel.app (try the live demo account, no wallet needed)
-- **Demo video:** _being recorded; the link goes here_
+- **Demo video:** https://youtu.be/HtAiTfng4Qs
 - **Contract:** `Purser` at [`0x4E7ef853B02Dc7b8Ce4656f51fF5397B22e66637`](https://explore.qore.network/address/0x4E7ef853B02Dc7b8Ce4656f51fF5397B22e66637) on the QoreChain testnet (`qorechain-diana`, EVM chain 9800)
 - **Track:** Post-Quantum AI Agents · Build Before Q-Day Developer Fest 2026
 
