@@ -2919,6 +2919,25 @@ a.agent-name:hover {
   }
 }
 
+@media print {
+  .sidebar,
+  .app-top,
+  .bottom-nav,
+  .page-actions,
+  .site-header,
+  .site-footer {
+    display: none !important;
+  }
+  .app {
+    display: block;
+    background: #fff;
+  }
+  .card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

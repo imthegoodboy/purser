@@ -7,6 +7,8 @@ import { WalletProvider } from "./components/Wallet";
 import { AgentDetail } from "./pages/app/AgentDetail";
 import { Agents } from "./pages/app/Agents";
 import { Overview } from "./pages/app/Overview";
+import { Payments } from "./pages/app/Payments";
+import { Receipt } from "./pages/app/Receipt";
 import { Home } from "./pages/Home";
 import { HowItWorks } from "./pages/HowItWorks";
 import { LinkAgent } from "./pages/app/LinkAgent";
@@ -74,6 +76,8 @@ const router = createBrowserRouter([
       { path: "/app", element: <Overview /> },
       { path: "/app/agents", element: <Agents /> },
       { path: "/app/link", element: <LinkAgent /> },
+      { path: "/app/payments", element: <Payments /> },
+      { path: "/app/payments/:intentId", element: <Receipt /> },
       { path: "/app/agent/:agent", element: <AgentDetail /> },
       { path: "/app/agents/:agent", element: <AgentDetail /> },
       { path: "/app/verify", element: <Verify /> },
