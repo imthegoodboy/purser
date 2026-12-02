@@ -5,7 +5,7 @@ import { QOREX_DOWNLOAD_URLS } from "@qorechain/qorex-types";
 import { shortAddress } from "../lib/address";
 import { publicClient } from "../lib/chain";
 import { explorerAddress, GUARD, NETWORK, REPO } from "../lib/config";
-import { useAlerts } from "../lib/queries";
+import { useAlerts, useApprovals } from "../lib/queries";
 import { Brand, Icon, ICONS } from "./Bits";
 import { demoHref, useAppHref, useOwner } from "./Owner";
 import { WalletButton } from "./Wallet";
@@ -195,6 +195,7 @@ const MAIN_NAV: NavItem[] = [
   { to: "/app/agents", text: "Agents", icon: "bot" },
   { to: "/app/payments", text: "Payments", icon: "receipt" },
   { to: "/app/messages", text: "Messages", icon: "message" },
+  { to: "/app/approvals", text: "Approvals", icon: "check" },
   { to: "/app/alerts", text: "Alerts", icon: "bell" },
 ];
 
@@ -214,7 +215,7 @@ function useIsActive() {
   };
 }
 
-function SideLink({ item, badge }: { item: NavItem; badge?: number }) {
+function SideLink({ item, badge, badgeTone = "bad" }: { item: NavItem; badge?: number; badgeTone?: "bad" | "info" }) {
   const href = useAppHref();
   const isActive = useIsActive();
   const active = isActive(item);
@@ -223,7 +224,7 @@ function SideLink({ item, badge }: { item: NavItem; badge?: number }) {
       <Icon d={ICONS[item.icon]} size={18} />
       {item.text}
       {badge ? (
-        <span className="badge bad" aria-label={`${badge} open`}>
+        <span className={`badge ${badgeTone === "bad" ? "bad" : ""}`} aria-label={`${badge} open`}>
           {badge}
         </span>
       ) : null}
@@ -265,12 +266,14 @@ export function AppLayout() {
   const isActive = useIsActive();
   const alerts = useAlerts(owner);
   const alertCount = alerts.active.length;
+  const approvalCount = useApprovals(owner).pending.length;
+  const badgeFor = (item: NavItem) => (item.to === "/app/alerts" ? alertCount : item.to === "/app/approvals" ? approvalCount : undefined);
   const [more, setMore] = useState(false);
   const location = useLocation();
   useEffect(() => setMore(false), [location.pathname]);
 
-  const bottom: NavItem[] = [MAIN_NAV[0], MAIN_NAV[1], MAIN_NAV[2], MAIN_NAV[4]];
-  const moreItems: NavItem[] = [MAIN_NAV[3], ...TOOL_NAV];
+  const bottom: NavItem[] = [MAIN_NAV[0], MAIN_NAV[1], MAIN_NAV[2], MAIN_NAV[5]];
+  const moreItems: NavItem[] = [MAIN_NAV[3], MAIN_NAV[4], ...TOOL_NAV];
   const moreActive = moreItems.some(isActive);
 
   return (
@@ -280,7 +283,7 @@ export function AppLayout() {
         <Brand />
         <nav className="side-group" aria-label="Your account">
           {MAIN_NAV.map((item) => (
-            <SideLink key={item.to} item={item} badge={item.to === "/app/alerts" ? alertCount : undefined} />
+            <SideLink key={item.to} item={item} badge={badgeFor(item)} badgeTone={item.to === "/app/approvals" ? "info" : "bad"} />
           ))}
         </nav>
         <nav className="side-group" aria-label="Tools">
@@ -334,6 +337,7 @@ export function AppLayout() {
         <button className={moreActive ? "active" : ""} aria-expanded={more} aria-controls="more-sheet" onClick={() => setMore(true)}>
           <Icon d={ICONS.more} size={20} />
           More
+          {approvalCount > 0 && <span className="badge">{approvalCount}</span>}
         </button>
       </nav>
       <div id="more-sheet" className={`more-sheet ${more ? "open" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && setMore(false)}>
@@ -341,7 +345,7 @@ export function AppLayout() {
           <div className="more-panel" role="dialog" aria-label="More pages">
             <span className="more-grip" aria-hidden />
             {moreItems.map((item) => (
-              <SideLink key={item.to} item={item} />
+              <SideLink key={item.to} item={item} badge={badgeFor(item)} badgeTone="info" />
             ))}
             {owner && !readOnly && (
               <Link to="/app/link" className="side-link">
