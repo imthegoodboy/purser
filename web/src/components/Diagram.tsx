@@ -74,7 +74,7 @@ export function ArchitectureDiagram() {
         <Defs />
         <Box x={10} y={40} w={170} h={110} title="AI agent" lines={["Claude Code, Claude", "Desktop or any MCP", "client"]} />
         <Box x={212} y={40} w={170} h={110} title="Purser MCP server" lines={["On your machine.", "Holds the session key", "and agent identity"]} />
-        <Box x={414} y={40} w={170} h={110} lock tag="Lock 1" title="Session key" lines={["Per-payment cap, daily", "cap, expiry; may call", "only pay and postNote"]} />
+        <Box x={414} y={40} w={170} h={110} lock tag="Lock 1" title="Session key" lines={["Per-payment cap, daily", "cap, expiry; may call", "only Purser.pay"]} />
         <Box x={616} y={40} w={170} h={110} title="QoreChain" lines={["Verifies hybrid", "signatures, enforces", "the key’s rule"]} />
         <Box x={818} y={40} w={172} h={110} lock tag="Locks 2 and 3" title="Purser contract" lines={["Owner’s signed payees", "and caps; agent’s", "ML-DSA-87 via pqcVerify"]} />
 
@@ -112,7 +112,7 @@ export function ArchitectureDiagram() {
         <Arrow d="M170 102V128" />
         <Box x={10} y={132} w={320} h={88} title="Purser MCP server" lines={["On your machine: session key + agent identity"]} />
         <Arrow d="M170 220V250" />
-        <Box x={10} y={256} w={320} h={88} lock tag="Lock 1" title="Session key" lines={["Caps, expiry, may call only pay and postNote"]} />
+        <Box x={10} y={256} w={320} h={88} lock tag="Lock 1" title="Session key" lines={["Caps, expiry, may call only Purser.pay"]} />
         <Arrow d="M170 344V370" />
         <Box x={10} y={374} w={320} h={88} title="QoreChain" lines={["Verifies signatures, enforces the key’s rule"]} />
         <Arrow d="M170 462V492" />

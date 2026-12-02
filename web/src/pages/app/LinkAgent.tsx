@@ -9,7 +9,7 @@ import { PolicyEditor } from "../../components/PolicyEditor";
 import { fetchOwnerChainState, isKeyLive, keyBytes } from "../../lib/agents";
 import { qorToEvm, shortAddress } from "../../lib/address";
 import { pqcKeyStatus, waitForNativeTx } from "../../lib/chain";
-import { BRAND } from "../../lib/contract";
+import { BRAND, IS_V2 } from "../../lib/contract";
 import { explorerAddress, explorerTx, GUARD, LIMITS, NETWORK, SELECTORS } from "../../lib/config";
 import { errorText, formatDateTime, formatQor, fromUnix, parseQor, plural } from "../../lib/format";
 import { authenticatorLabel, LinkCodeError, parseLinkCode, type LinkCode } from "../../lib/linkCode";
@@ -143,7 +143,8 @@ function LinkFlow({ owner }: { owner: string }) {
         perTxLimit: perTxU.toString(),
         dailyLimit: dailyU.toString(),
         allowedDenoms: [NETWORK.denom],
-        allowedEvmCalls: [`${guard}/${SELECTORS.pay}`, `${guard}/${SELECTORS.postNote}`],
+        // v2: the session key may call only pay; notes and approval requests use the agent's own window.
+        allowedEvmCalls: IS_V2 ? [`${guard}/${SELECTORS.pay}`] : [`${guard}/${SELECTORS.pay}`, `${guard}/${SELECTORS.postNote}`],
         denomLimits: [],
       };
       // MsgUpdateSpendingRules replaces the account's rules wholesale: keep the others, Purser's first
