@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.28;
+pragma solidity 0.8.28;
 
 import {HybridTx} from "./HybridTx.sol";
 import {IQoreGuard} from "./IQoreGuard.sol";
@@ -71,8 +71,8 @@ contract QoreGuard is IQoreGuard {
 
     // ─────────────────────────── Constants ───────────────────────────
 
-    address public constant PQC_VERIFY = 0x0000000000000000000000000000000000000a01;
-    address public constant PQC_KEY_STATUS = 0x0000000000000000000000000000000000000a02;
+    address public constant PQC_VERIFY = address(0x0a01);
+    address public constant PQC_KEY_STATUS = address(0x0a02);
     uint8 public constant ALG_ML_DSA_87 = 1;
     /// FIPS 204: every ML-DSA-87 public key is exactly this long.
     uint256 public constant ML_DSA_87_PUBLIC_KEY_BYTES = 2592;
