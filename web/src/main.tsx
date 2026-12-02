@@ -5,7 +5,8 @@ import { createBrowserRouter, isRouteErrorResponse, Navigate, RouterProvider, us
 import { AppLayout, SiteLayout } from "./components/Layout";
 import { WalletProvider } from "./components/Wallet";
 import { AgentPage } from "./pages/AgentPage";
-import { Console } from "./pages/Console";
+import { Agents } from "./pages/app/Agents";
+import { Overview } from "./pages/app/Overview";
 import { Home } from "./pages/Home";
 import { HowItWorks } from "./pages/HowItWorks";
 import { LinkAgent } from "./pages/LinkAgent";
@@ -70,7 +71,8 @@ const router = createBrowserRouter([
     element: <AppLayout />,
     errorElement: <Crash />,
     children: [
-      { path: "/app", element: <Console /> },
+      { path: "/app", element: <Overview /> },
+      { path: "/app/agents", element: <Agents /> },
       { path: "/app/link", element: <LinkAgent /> },
       { path: "/app/agent/:agent", element: <AgentPage /> },
       { path: "/app/verify", element: <Verify /> },
