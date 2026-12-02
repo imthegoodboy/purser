@@ -64,10 +64,17 @@ export interface OwnerChainState {
 
 export async function fetchOwnerChainState(owner: string): Promise<OwnerChainState> {
   const { fetchAuthenticators, fetchSpendingRules } = await loadSdk();
-  const [auths, rules] = await Promise.all([
-    fetchAuthenticators({ rest: NETWORK.rest, address: owner }),
-    fetchSpendingRules({ rest: NETWORK.rest, address: owner }),
+  // An account that never linked a key has no abstract-account record: the node answers 404 "not found".
+  const none = (err: unknown) => {
+    if (/HTTP 404|not found/i.test(String((err as Error)?.message ?? err))) return null;
+    throw err;
+  };
+  const [authsOrNull, rulesOrNull] = await Promise.all([
+    fetchAuthenticators({ rest: NETWORK.rest, address: owner }).catch(none),
+    fetchSpendingRules({ rest: NETWORK.rest, address: owner }).catch(none),
   ]);
+  const auths = authsOrNull ?? [];
+  const rules = rulesOrNull ?? { rules: [], authenticatorRules: [] };
   const keys: SessionKey[] = auths.map((a) => {
     const parsed = parseAuthenticatorLabel(a.label);
     return {

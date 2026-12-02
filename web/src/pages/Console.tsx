@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ActivityFeed } from "../components/Activity";
@@ -6,7 +7,7 @@ import { Empty, Icon, ICONS, Note, NotDeployed, Skeleton } from "../components/B
 import { OwnerGate, ReadOnlyBanner, useOwner, useOwnerBasics, type Owner } from "../components/Owner";
 import { buildAgentViews, fetchOwnerChainState } from "../lib/agents";
 import { shortAddress } from "../lib/address";
-import { explorerAddress, GUARD, LIMITS, NETWORK } from "../lib/config";
+import { explorerAddress, explorerTx, GUARD, LIMITS, NETWORK } from "../lib/config";
 import { errorText, formatDateTime, formatQor, fromUnix, plural } from "../lib/format";
 import type { SessionKey } from "../lib/agents";
 import { paymentsToday } from "../lib/guard";
@@ -50,7 +51,9 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
     refetchInterval: 30_000,
   });
 
-  const refresh = () => {
+  const [revoked, setRevoked] = useState<string>();
+  const refresh = (revokedTx?: string) => {
+    if (revokedTx) setRevoked(revokedTx);
     void qc.invalidateQueries({ queryKey: ["owner-chain", owner.address] });
     void qc.invalidateQueries({ queryKey: ["activity", owner.address] });
     void qc.invalidateQueries({ queryKey: ["today", owner.address] });
@@ -68,6 +71,17 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
   return (
     <div className="stack-lg">
       {readOnly && <ReadOnlyBanner owner={owner} connected={connected} />}
+      {revoked && (
+        <Note tone="ok" role="status">
+          <strong>Session key revoked.</strong>
+          <span>
+            QoreChain no longer accepts it: that agent cannot pay or post notes until you link a new key.{" "}
+            <a href={explorerTx(revoked)} target="_blank" rel="noreferrer">
+              View transaction
+            </a>
+          </span>
+        </Note>
+      )}
       <NotDeployed what="Agent policies, payments and notes need it; session keys and your messages below are live." />
 
       <div className="tiles">
