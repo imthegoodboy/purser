@@ -1,5 +1,6 @@
-import { QOREGUARD } from "./generated/qoreguard.ts";
+import { PURSER } from "./generated/purser.ts";
 
 /** The compiled Purser ABI (functions, events and custom errors). */
-export const QOREGUARD_ABI = QOREGUARD.abi;
-export { PAY_SELECTOR, POSTNOTE_SELECTOR } from "./generated/qoreguard.ts";
+export const QOREGUARD_ABI = PURSER.abi;
+export const PURSER_ABI = PURSER.abi;
+export { PAY_SELECTOR, POSTNOTE_SELECTOR } from "./generated/purser.ts";

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.28;
+pragma solidity 0.8.28;
 
 /// @title HybridTx
 /// @notice Reads a QoreChain native (Cosmos-lane) transaction that carries the
@@ -17,11 +17,22 @@ pragma solidity ^0.8.28;
 ///
 ///         The ML-DSA-87 signature itself is checked by the caller through the
 ///         QoreChain `pqcVerify` precompile.
+///
+///         Every read is bounded by the end of the enclosing message and every
+///         length is checked before it is used, so malformed input always
+///         reverts with `MalformedTx` (or one of the PQC errors), never a Panic.
 library HybridTx {
+    /// @notice The bytes are not a well-formed protobuf TxBody / extension.
     error MalformedTx();
+    /// @notice The transaction carries no ML-DSA-87 signature extension.
     error MissingPqcSignature();
+    /// @notice The transaction carries more than one PQC signature extension.
     error DuplicatePqcSignature();
+    /// @notice The PQC extension names an algorithm other than ML-DSA-87.
+    /// @param algorithmId The algorithm id found.
     error UnsupportedPqcAlgorithm(uint256 algorithmId);
+    /// @notice The PQC signature is not 4,627 bytes.
+    /// @param length The length found.
     error UnexpectedPqcSignatureLength(uint256 length);
 
     /// FIPS 204: every ML-DSA-87 signature is exactly this long.
@@ -63,21 +74,21 @@ library HybridTx {
         bytes memory chainId
     ) internal pure returns (Parsed memory p) {
         uint256 len = body.length;
-        uint256 pos;
-        uint256 extStart;
-        uint256 extEnd;
-        bool found;
+        uint256 pos = 0;
+        uint256 extStart = 0;
+        uint256 extEnd = 0;
+        bool found = false;
 
         while (pos < len) {
             uint256 fieldStart = pos;
-            uint256 key;
-            (key, pos) = _varint(body, pos);
+            uint256 key = 0;
+            (key, pos) = _varint(body, pos, len);
             uint256 num = key >> 3;
             uint256 wire = key & 7;
 
             if (wire == 2) {
-                uint256 l;
-                (l, pos) = _varint(body, pos);
+                uint256 l = 0;
+                (l, pos) = _varint(body, pos, len);
                 if (l > len - pos) revert MalformedTx();
                 uint256 end = pos + l;
 
@@ -97,11 +108,11 @@ library HybridTx {
                 }
                 pos = end;
             } else if (wire == 0) {
-                (, pos) = _varint(body, pos);
+                (, pos) = _varint(body, pos, len);
             } else if (wire == 1) {
-                pos += 8;
+                pos = _skip(pos, 8, len);
             } else if (wire == 5) {
-                pos += 4;
+                pos = _skip(pos, 4, len);
             } else {
                 revert MalformedTx();
             }
@@ -134,24 +145,25 @@ library HybridTx {
         );
     }
 
-    /// Reads one `extension_options` entry (a protobuf `Any`). Returns whether
-    /// it is the PQC hybrid signature and, if so, where its signature bytes are.
+    /// Reads one `extension_options` entry (a protobuf `Any`) in body[start:end].
+    /// Returns whether it is the PQC hybrid signature and, if so, where its
+    /// signature bytes are.
     function _readExtension(bytes calldata body, uint256 start, uint256 end)
         private
         pure
         returns (bool isPqc, uint256 sigStart, uint256 sigEnd)
     {
-        bool typeMatches;
-        uint256 valueStart;
-        uint256 valueEnd;
+        bool typeMatches = false;
+        uint256 valueStart = 0;
+        uint256 valueEnd = 0;
         uint256 pos = start;
 
         while (pos < end) {
-            uint256 key;
-            (key, pos) = _varint(body, pos);
+            uint256 key = 0;
+            (key, pos) = _varint(body, pos, end);
             if (key & 7 != 2) revert MalformedTx();
-            uint256 l;
-            (l, pos) = _varint(body, pos);
+            uint256 l = 0;
+            (l, pos) = _varint(body, pos, end);
             if (l > end - pos) revert MalformedTx();
             uint256 num = key >> 3;
             if (num == 1) {
@@ -166,20 +178,20 @@ library HybridTx {
         if (!typeMatches) return (false, 0, 0);
 
         // PQCHybridSignature { uint32 algorithm_id = 1; bytes pqc_signature = 2; bytes pqc_public_key = 3; }
-        uint256 algorithmId;
+        uint256 algorithmId = 0;
         pos = valueStart;
         while (pos < valueEnd) {
-            uint256 key;
-            (key, pos) = _varint(body, pos);
+            uint256 key = 0;
+            (key, pos) = _varint(body, pos, valueEnd);
             uint256 num = key >> 3;
             uint256 wire = key & 7;
             if (wire == 0) {
-                uint256 v;
-                (v, pos) = _varint(body, pos);
+                uint256 v = 0;
+                (v, pos) = _varint(body, pos, valueEnd);
                 if (num == 1) algorithmId = v;
             } else if (wire == 2) {
-                uint256 l;
-                (l, pos) = _varint(body, pos);
+                uint256 l = 0;
+                (l, pos) = _varint(body, pos, valueEnd);
                 if (l > valueEnd - pos) revert MalformedTx();
                 if (num == 2) {
                     sigStart = pos;
@@ -197,11 +209,18 @@ library HybridTx {
         return (true, sigStart, sigEnd);
     }
 
-    /// Protobuf base-128 varint, at most 10 bytes.
-    function _varint(bytes calldata data, uint256 pos) private pure returns (uint256 value, uint256 next) {
-        uint256 shift;
-        for (uint256 i; i < 10; ++i) {
-            if (pos >= data.length) revert MalformedTx();
+    /// Protobuf base-128 varint of at most 10 bytes, read from data[pos:limit].
+    /// `limit` is the end of the enclosing message (never past data.length),
+    /// so a varint can never run into the bytes that follow its message.
+    function _varint(bytes calldata data, uint256 pos, uint256 limit)
+        private
+        pure
+        returns (uint256 value, uint256 next)
+    {
+        value = 0;
+        uint256 shift = 0;
+        for (uint256 i = 0; i < 10; ++i) {
+            if (pos >= limit) revert MalformedTx();
             uint8 b = uint8(data[pos++]);
             value |= uint256(b & 0x7f) << shift;
             if (b & 0x80 == 0) return (value, pos);
@@ -210,15 +229,21 @@ library HybridTx {
         revert MalformedTx();
     }
 
+    /// pos + n, or MalformedTx when fewer than n bytes are left before `limit`.
+    function _skip(uint256 pos, uint256 n, uint256 limit) private pure returns (uint256) {
+        if (pos > limit || n > limit - pos) revert MalformedTx();
+        return pos + n;
+    }
+
     function _encodeVarint(uint256 value) private pure returns (bytes memory out) {
         bytes memory buf = new bytes(10);
-        uint256 n;
+        uint256 n = 0;
         while (value >= 0x80) {
             buf[n++] = bytes1(uint8(value & 0x7f) | 0x80);
             value >>= 7;
         }
         buf[n++] = bytes1(uint8(value));
         out = new bytes(n);
-        for (uint256 i; i < n; ++i) out[i] = buf[i];
+        for (uint256 i = 0; i < n; ++i) out[i] = buf[i];
     }
 }

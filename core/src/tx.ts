@@ -6,7 +6,7 @@
 import { fromBase64, messagePqSignBytes, pqVerify } from "@qorechain/qoresign";
 import { bytesToHex, decodeFunctionData, keccak256, type Address, type Hex } from "viem";
 import { txUrl, type Network } from "./config.ts";
-import { Guard, QOREGUARD_ABI, type Note, type PaymentIntent } from "./guard.ts";
+import { Guard, QOREGUARD_ABI, publicClient, type ApprovalRequest, type Note, type PaymentIntent } from "./guard.ts";
 import { hybridVerified, type TxEvent } from "./native.ts";
 import { registeredPqKey } from "./messages.ts";
 import { getJson } from "./rest.ts";
@@ -14,7 +14,7 @@ import { formatQor, weiToUqor } from "./units.ts";
 import { toQor } from "./address.ts";
 
 export interface PurserCall {
-  kind: "pay" | "note";
+  kind: "pay" | "note" | "request";
   owner: Address;
   agent: Address;
   payee?: Address;
@@ -46,6 +46,11 @@ export interface TxReport {
 }
 
 export async function checkTransaction(net: Network, hash: string, guardAddress?: Address | null): Promise<TxReport> {
+  // EVM transactions (the agent's own scoped window, the relayer) carry a 0x hash.
+  if (/^0x[0-9a-fA-F]{64}$/.test(hash.trim())) {
+    const evm = await checkEvmTransaction(net, hash.trim() as Hex, guardAddress);
+    if (evm) return evm;
+  }
   const h = hash.trim().replace(/^0x/i, "").toUpperCase();
   if (!/^[0-9A-F]{64}$/.test(h)) throw new Error("a transaction hash is 64 hex characters");
   const t = await getJson<{ tx_response: any }>(net, `/cosmos/tx/v1beta1/txs/${h}`, { timeoutMs: 15_000 });
@@ -75,6 +80,25 @@ export async function checkTransaction(net: Network, hash: string, guardAddress?
   if (exec && guardAddress && String(exec.to ?? "").toLowerCase() === guardAddress.toLowerCase() && exec.data) {
     report.purser = await explainGuardCall(net, guardAddress, bytesToHex(fromBase64(exec.data)));
   }
+  return report;
+}
+
+/** An EVM transaction: status, and the Purser call it made. EVM transactions are secp256k1-signed only. */
+async function checkEvmTransaction(net: Network, hash: Hex, guardAddress?: Address | null): Promise<TxReport | null> {
+  const pc = publicClient(net);
+  const [tx, receipt] = await Promise.all([pc.getTransaction({ hash }).catch(() => null), pc.getTransactionReceipt({ hash }).catch(() => null)]);
+  if (!tx) return null;
+  const report: TxReport = {
+    hash,
+    found: true,
+    code: receipt ? (receipt.status === "success" ? 0 : 1) : undefined,
+    height: receipt ? Number(receipt.blockNumber) : undefined,
+    messages: ["EVM transaction (secp256k1, sent inside a scoped EVM window)"],
+    pqcVerified: false,
+    executions: [],
+    explorer: txUrl(hash),
+  };
+  if (guardAddress && tx.to?.toLowerCase() === guardAddress.toLowerCase()) report.purser = await explainGuardCall(net, guardAddress, tx.input);
   return report;
 }
 
@@ -111,6 +135,23 @@ export async function explainGuardCall(net: Network, guardAddress: Address, data
       owner: n.owner,
       agent: n.agent,
       text: n.text,
+      id,
+      signedMessage: message,
+      agentSigHash: keccak256(sig),
+      agentSignatureValid: !!key && pqVerify(key, messagePqSignBytes(net.chainId, message), hexBytes(sig)),
+    };
+  }
+  if (decoded.functionName === "requestApproval") {
+    const [r, sig] = decoded.args as unknown as [ApprovalRequest, Hex];
+    const [message, id, key] = await Promise.all([guard.requestMessage(r), guard.requestId(r), registeredPqKey(net, toQor(r.agent))]);
+    return {
+      kind: "request",
+      owner: r.owner,
+      agent: r.agent,
+      payee: r.payee,
+      amount: formatQor(weiToUqorSafe(r.amount)),
+      purpose: r.purpose,
+      ref: r.ref,
       id,
       signedMessage: message,
       agentSigHash: keccak256(sig),

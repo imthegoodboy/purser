@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "purser": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/mcp/dist/purser.mjs", "mcp"]
+    }
+  }
+}

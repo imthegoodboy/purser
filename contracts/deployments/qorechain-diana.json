@@ -1,11 +1,11 @@
 {
-  "contract": "QoreGuard",
-  "address": "0xA279D4c67483cc04497E9A88834c9AF7614f91D5",
+  "contract": "Purser",
+  "address": "0x4E7ef853B02Dc7b8Ce4656f51fF5397B22e66637",
   "evmChainId": 9800,
   "nativeChainId": "qorechain-diana",
   "deployer": "0x0d0c9a4cb92705f4a5fc7ebaf840ec2df7c9fef2",
-  "deploymentTx": "0xb531745a9f986563efb771c2e8cb63efff4658e48af8e9d8e8be86ba8694d677",
-  "deploymentBlock": 11122993,
-  "gasUsed": 3329790,
-  "deployedAt": "2026-12-02T02:56:55.219Z"
+  "deploymentTx": "0xae3340c666ec58a95ca883254bf00a11759afbab764a3d878386f54cd214c144",
+  "deploymentBlock": 11135035,
+  "gasUsed": 4938261,
+  "deployedAt": "2026-12-02T07:49:45.447Z"
 }

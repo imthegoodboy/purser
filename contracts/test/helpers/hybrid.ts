@@ -112,7 +112,7 @@ export async function newAccount(): Promise<UnifiedAccount> {
 let sequence = 0n;
 
 /**
- * Sign a self-transfer of 1 uqor carrying `memo`, exactly like the QoreGuard web
+ * Sign a self-transfer of 1 uqor carrying `memo`, exactly like the Purser web
  * app asks QoreX to, and return it as a contract proof.
  */
 export function signHybrid(account: UnifiedAccount, memo: string): SignedHybrid {

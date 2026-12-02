@@ -1,0 +1,11 @@
+{
+  "contract": "QoreGuard",
+  "address": "0xA279D4c67483cc04497E9A88834c9AF7614f91D5",
+  "evmChainId": 9800,
+  "nativeChainId": "qorechain-diana",
+  "deployer": "0x0d0c9a4cb92705f4a5fc7ebaf840ec2df7c9fef2",
+  "deploymentTx": "0xb531745a9f986563efb771c2e8cb63efff4658e48af8e9d8e8be86ba8694d677",
+  "deploymentBlock": 11122993,
+  "gasUsed": 3329790,
+  "deployedAt": "2026-12-02T02:56:55.219Z"
+}

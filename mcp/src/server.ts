@@ -135,6 +135,34 @@ export function buildServer(ctx: Context): McpServer {
   );
 
   server.registerTool(
+    "request_approval",
+    {
+      title: "Ask the owner to approve a large payment",
+      description:
+        "When a payment is above the owner's approval threshold (see guard_status), file an approval request: signed with the agent's ML-DSA-87 key and recorded on chain from the agent's own scoped EVM window. The owner approves it with one QoreX signature; then call pay with exactly the same payee, amount, purpose and ref. Only request what the user or the owner's signed instructions asked for.",
+      inputSchema: {
+        payee: z.string().describe("The payee's label from list_payees, or its address"),
+        amount_qor: z.string().regex(/^\d+(\.\d{1,6})?$/),
+        purpose: z.string().min(1).max(140),
+        ref: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
+        expires_in_minutes: z.number().int().min(5).max(1440).default(120),
+      },
+      annotations: { destructiveHint: false, openWorldHint: true },
+    },
+    ({ payee, amount_qor, purpose, ref, expires_in_minutes }) =>
+      guarded(async () => {
+        const r = await (await ctx.agent()).requestApproval({ payee, amountUqor: toUqor(amount_qor), purpose, ref: ref as `0x${string}` | undefined, expiresInMinutes: expires_in_minutes });
+        return ok(
+          [
+            `Approval requested: ${formatQor(toUqor(amount_qor))} to ${r.request.payee} for "${purpose}" (request ${r.requestId}).`,
+            `Signed with ML-DSA-87 ("${r.signedMessage}") and recorded on chain from the agent's scoped EVM window: ${r.explorer}`,
+            `The owner approves it in the Purser app. Check guard_status; once it shows APPROVED, call pay with the same payee, amount, purpose${ref ? " and ref" : ""}.`,
+          ].join("\n"),
+        );
+      }),
+  );
+
+  server.registerTool(
     "list_payments",
     {
       title: "This agent's payment receipts",

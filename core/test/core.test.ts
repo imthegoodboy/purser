@@ -77,14 +77,14 @@ test("a link code round-trips and carries a possession proof bound to the owner"
   assert.throws(() => parseLinkCode(code.slice(0, 40)), /damaged/);
 });
 
-test("Purser's spending rule allows only pay and postNote on the contract", () => {
+test("Purser's spending rule lets the session key call only pay", () => {
   const guard = "0xA279D4c67483cc04497E9A88834c9AF7614f91D5";
-  const r = purserRule(1_000_000n, 5_000_000n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR });
-  assert.deepEqual(r.allowedEvmCalls, [`${guard.toLowerCase()}/${PAY_SELECTOR}`, `${guard.toLowerCase()}/${POSTNOTE_SELECTOR}`]);
+  const r = purserRule(1_000_000n, 5_000_000n, guard, [PAY_SELECTOR]);
+  assert.deepEqual(r.allowedEvmCalls, [`${guard.toLowerCase()}/${PAY_SELECTOR}`]);
   assert.deepEqual(r.allowedDenoms, ["uqor"]);
   assert.equal(r.enabled, true);
-  assert.throws(() => purserRule(0n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }));
-  assert.throws(() => purserRule(2n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }), /per-payment/);
+  assert.throws(() => purserRule(0n, 1n, guard, [PAY_SELECTOR]));
+  assert.throws(() => purserRule(2n, 1n, guard, [PAY_SELECTOR]), /per-payment/);
 });
 
 test("contract errors decode into plain words", () => {

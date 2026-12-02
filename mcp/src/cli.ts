@@ -10,7 +10,7 @@
  *   purser note <text…>                                signed note to the owner
  *   purser messages                                    the owner's signed instructions
  *   purser check <tx hash>                             explain a transaction
- *   purser mcp                                         run the MCP server on stdio
+ *   purser mcp [--http] [--port 3333] [--host 127.0.0.1]   run the MCP server (stdio, or Streamable HTTP)
  *
  * Owner commands (testnet; sign with PURSER_OWNER_MNEMONIC, a QoreX or SDK
  * mnemonic). Current QoreX builds refuse spending-rule messages from websites,
@@ -19,7 +19,8 @@
  *   purser owner keys                                  session keys on the account, alerts
  *   purser owner link <code> --per-tx <QOR> --daily <QOR> [--hours 24]
  *   purser owner limits --per-tx <QOR> --daily <QOR>   change the chain caps
- *   purser owner policy --payee <label>=<address>:<daily QOR> … [--days 7]
+ *   purser owner policy --payee <label>=<address>:<daily QOR> … [--days 7] [--agent-daily QOR] [--budget QOR] [--max-payments N] [--approval-above QOR]
+ *   purser owner approve|decline <request id>
  *   purser owner message <text…>
  *   purser owner revoke [--pubkey <hex>]
  */
@@ -33,6 +34,7 @@ import {
   ensurePqcKey,
   formatQor,
   guardAddress,
+  answerRequest,
   linkAgent,
   makeLinkCode,
   ownerFromMnemonic,
@@ -53,6 +55,7 @@ import {
 import { agentPath, createAgent, hasAgent, loadKeys, readAgentFile, setOwner } from "./keystore.ts";
 import { messagesText, statusText, txText } from "./format.ts";
 import { runStdio } from "./server.ts";
+import { runHttp } from "./http.ts";
 import { VERSION } from "./version.ts";
 
 const net = networkFromEnv();
@@ -91,11 +94,9 @@ async function ownerAccount(expected?: string | null) {
   return ownerFromMnemonic(net, m, { expected: expected ?? (hasAgent() ? readAgentFile().owner : null), kind });
 }
 
+/** The session key may call exactly one Purser function: pay. */
 export function selectors() {
-  return {
-    pay: toFunctionSelector(QOREGUARD_ABI.find((x: any) => x.type === "function" && x.name === "pay") as any),
-    postNote: toFunctionSelector(QOREGUARD_ABI.find((x: any) => x.type === "function" && x.name === "postNote") as any),
-  };
+  return [toFunctionSelector(QOREGUARD_ABI.find((x: any) => x.type === "function" && x.name === "pay") as any)] as const;
 }
 
 const commands: Record<string, (argv: string[]) => Promise<void>> = {
@@ -149,6 +150,17 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
     console.log(`  intent ${r.intentId} (ML-DSA-87 signed: "${r.signedMessage}")`);
     console.log(`  ${r.explorer}`);
   },
+  async request(argv) {
+    const { pos, one } = flags(argv);
+    const [payee, qor, ...purpose] = pos;
+    if (!payee || !qor || !purpose.length) throw new Error("usage: purser request <payee> <QOR> <purpose…> [--ref 0x…] [--minutes 120]");
+    const r = await (await agent()).requestApproval({ payee, amountUqor: toUqor(qor), purpose: purpose.join(" "), ref: one("ref") as any, expiresInMinutes: Number(one("minutes") ?? "120") });
+    console.log(`approval requested ${r.requestId}\n  ${r.explorer}`);
+  },
+  async window() {
+    const w = await (await agent()).ensureWindow();
+    console.log(`agent's EVM window: ${w.live ? "live" : "closed"}, ${w.remainingTxs} txs, ${formatQor(BigInt(w.remainingValue ?? 0))} and ${w.remainingBlocks} blocks left, targets ${w.allowedTargets.join(", ")}`);
+  },
   async note(argv) {
     const r = await (await agent()).note(argv.join(" "));
     console.log(`note posted ${r.noteId}\n  ${r.explorer}`);
@@ -161,8 +173,10 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   async check(argv) {
     console.log(txText(await checkTransaction(net, argv[0] ?? "", guardAddress())));
   },
-  async mcp() {
-    await runStdio();
+  async mcp(argv) {
+    const { one } = flags(argv);
+    if (one("http")) await runHttp({ port: Number(one("port") ?? "3333"), host: one("host") ?? "127.0.0.1", token: process.env.PURSER_MCP_TOKEN });
+    else await runStdio();
   },
   async owner(argv) {
     const [sub, ...rest] = argv;
@@ -187,6 +201,14 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
     } else if (sub === "limits") {
       const t = await updateLimits(net, owner, toUqor(one("per-tx") ?? ""), toUqor(one("daily") ?? ""), requireGuard(), selectors());
       console.log(`chain limits set: ${one("per-tx")} QOR per payment, ${one("daily")} QOR per day (every agent key on the account)\n  ${tx(t)}`);
+    } else if (sub === "approve" || sub === "decline") {
+      const id = pos[0];
+      if (!/^0x[0-9a-fA-F]{64}$/.test(id ?? "")) throw new Error(`usage: purser owner ${sub} <request id>`);
+      const keys = hasAgent() ? await loadKeys(readAgentFile()) : null;
+      const relayer = keys?.identity ?? (owner.kind === "unified" ? await deriveUnifiedAccount((process.env.PURSER_OWNER_MNEMONIC ?? process.env.QOREGUARD_OWNER_MNEMONIC)!.trim(), 0) : null);
+      if (!relayer) throw new Error("run this on the agent's machine or approve in the Purser app");
+      const r = await answerRequest(net, owner, relayer, requireGuard(), id as `0x${string}`, sub === "approve");
+      console.log(`request ${sub === "approve" ? "approved" : "declined"} with your ML-DSA-87 signature: ${tx(r.nativeTx)}\n  verified on chain: ${tx(r.evmTx)}`);
     } else if (sub === "policy") {
       const a = hasAgent() ? readAgentFile() : null;
       const keys = a ? await loadKeys(a) : null;
@@ -201,8 +223,10 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
         return { label: m[1], payee: toEvm(m[2]), dailyCap: uqorToWei(toUqor(m[3])) };
       });
       const validUntil = BigInt(Math.floor(Date.now() / 1000) + Math.round(Number(one("days") ?? "7") * 86400));
-      const r = await setPolicy(net, owner, relayer, requireGuard(), agentAddr, validUntil, payees);
-      console.log(`policy set: ${payees.length} payee(s), valid until ${new Date(Number(validUntil) * 1000).toISOString()}`);
+      const wei = (k: string) => (one(k) ? uqorToWei(toUqor(one(k)!)) : 0n);
+      const terms = { validUntil, agentDailyCap: wei("agent-daily"), budget: wei("budget"), maxPaymentsPerDay: Number(one("max-payments") ?? "0"), approvalAbove: wei("approval-above") };
+      const r = await setPolicy(net, owner, relayer, requireGuard(), agentAddr, terms, payees);
+      console.log(`policy set: ${payees.length} payee(s), valid until ${new Date(Number(validUntil) * 1000).toISOString()}${terms.approvalAbove ? `, approval above ${one("approval-above")} QOR` : ""}`);
       console.log(`  owner's ML-DSA-87 signature: ${tx(r.nativeTx)}`);
       console.log(`  verified on chain by setPolicy: ${tx(r.evmTx)} (gas ${r.gasUsed})`);
     } else if (sub === "message") {
@@ -212,7 +236,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
       const pub = one("pubkey") ?? Buffer.from(sessionPublicKey(await loadKeys())).toString("hex");
       const t = await revokeAgent(net, owner, pub);
       console.log(`session key ${pub.slice(0, 16)}… revoked\n  ${tx(t)}`);
-    } else throw new Error("owner subcommands: keys, link, limits, policy, message, revoke");
+    } else throw new Error("owner subcommands: keys, link, limits, policy, approve, decline, message, revoke");
   },
 };
 
@@ -223,7 +247,7 @@ function help() {
   purser whoami | register | link-code | status
   purser pay <payee> <QOR> <purpose…> [--ref 0x…]
   purser note <text…> | messages | check <tx hash>
-  purser mcp                                         run the MCP server (stdio)
+  purser mcp [--http --port 3333]                       run the MCP server (stdio, or Streamable HTTP)
   purser owner keys|link|limits|policy|message|revoke   owner commands (PURSER_OWNER_MNEMONIC)`;
   console.log(doc);
 }
