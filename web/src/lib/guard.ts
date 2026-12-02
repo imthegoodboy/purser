@@ -5,11 +5,12 @@
 import { getAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { estimateBlockAt, MAX_LOG_RANGE, publicClient } from "./chain";
 import { GUARD } from "./config";
+import { abiInputs, IS_V2 } from "./contract";
 import { startOfUtcDay } from "./format";
 
 export class NotDeployedError extends Error {
   constructor() {
-    super("The QoreGuard contract is not deployed yet.");
+    super("The Purser contract is not deployed yet.");
   }
 }
 
@@ -19,6 +20,12 @@ export function guardAddress(): Address {
 }
 
 export const isDeployed = () => GUARD.address !== null;
+
+/* ── contract version, from the ABI shape (v2 adds policy terms and per-payer refs) ── */
+/** policyMemo / setPolicy take PolicyTerms instead of a bare validUntil. */
+export const GUARD_V2 = IS_V2;
+/** paymentForRef(payee, owner, ref): a ref is paid once per payer. */
+export const REF_PER_PAYER = abiInputs("paymentForRef").length === 3;
 
 const read = <T>(functionName: string, args: readonly unknown[] = []): Promise<T> =>
   publicClient.readContract({ address: guardAddress(), abi: GUARD.abi, functionName, args } as never) as Promise<T>;
@@ -35,7 +42,38 @@ export interface Policy {
   validUntil: bigint;
   updatedAt: bigint;
   nativeTx: Hex;
+  /** v2: the signed policy had to be relayed before this time. */
+  relayBy?: bigint;
+  digest?: Hex;
+  /** v2: wei per UTC day across all payees; 0 = no extra limit. */
+  agentDailyCap?: bigint;
+  /** v2: total wei this policy may pay; 0 = no budget. */
+  budget?: bigint;
+  budgetUsed?: bigint;
+  agentSpentToday?: bigint;
+  agentPaymentsToday?: bigint;
+  /** v2: payments above this (wei) need the owner's approval; 0 = never. */
+  approvalAbove?: bigint;
+  /** v2: payments per UTC day; 0 = no limit. */
+  maxPaymentsPerDay?: bigint;
 }
+
+/** What the owner signs besides the payees. v1 contracts use only validUntil. */
+export interface PolicyTerms {
+  validUntil: bigint;
+  relayBy: bigint;
+  /** wei, 0 = none */
+  agentDailyCap: bigint;
+  /** wei, 0 = none */
+  budget: bigint;
+  /** 0 = no limit */
+  maxPaymentsPerDay: bigint;
+  /** wei, 0 = never ask */
+  approvalAbove: bigint;
+}
+
+/** The dashboard gives the relayer 30 minutes to deliver a signed policy. */
+export const RELAY_WINDOW_S = 30 * 60;
 
 export interface Payment {
   intentId: Hex;
@@ -73,8 +111,23 @@ export async function agentsOf(owner: Address): Promise<Address[]> {
 }
 
 export async function policyOf(owner: Address, agent: Address): Promise<Policy> {
-  const p = await read<Policy>("policyOf", [owner, agent]);
-  return { version: p.version, validUntil: p.validUntil, updatedAt: p.updatedAt, nativeTx: p.nativeTx };
+  const p = await read<Policy & { terms?: Partial<PolicyTerms> }>("policyOf", [owner, agent]);
+  const big = (v: unknown) => (typeof v === "bigint" ? v : typeof v === "number" ? BigInt(v) : undefined);
+  return {
+    version: p.version,
+    validUntil: p.validUntil,
+    updatedAt: p.updatedAt,
+    nativeTx: p.nativeTx,
+    relayBy: p.relayBy,
+    digest: p.digest,
+    budgetUsed: p.budgetUsed,
+    agentSpentToday: p.agentSpentToday,
+    agentPaymentsToday: big(p.agentPaymentsToday),
+    approvalAbove: big(p.approvalAbove ?? p.terms?.approvalAbove),
+    maxPaymentsPerDay: big(p.maxPaymentsPerDay ?? p.terms?.maxPaymentsPerDay),
+    agentDailyCap: p.agentDailyCap ?? p.terms?.agentDailyCap,
+    budget: p.budget ?? p.terms?.budget,
+  };
 }
 
 export async function payeesOf(owner: Address, agent: Address): Promise<Array<PayeeRule & { spentToday: bigint }>> {
@@ -99,16 +152,25 @@ export async function recentNotes(owner: Address, offset = 0n, limit = 20n): Pro
 
 export const intentUsed = (id: Hex) => read<boolean>("intentUsed", [id]);
 
-export async function paymentForRef(payee: Address, ref: Hex): Promise<{ intentId: Hex; amount: bigint; owner: Address }> {
-  const [intentId, amount, owner] = await read<readonly [Hex, bigint, Address]>("paymentForRef", [payee, ref]);
-  return { intentId, amount, owner };
+/**
+ * The payment recorded for an invoice ref. v1 keys refs by payee (and returns
+ * the payer); v2 keys them by payee and payer, so `owner` is required there.
+ */
+export async function paymentForRef(payee: Address, ref: Hex, owner?: Address): Promise<{ intentId: Hex; amount: bigint; owner?: Address }> {
+  if (REF_PER_PAYER) {
+    if (!owner) throw new Error("This contract records invoice refs per payer: enter the payer's address.");
+    const [intentId, amount] = await read<readonly [Hex, bigint]>("paymentForRef", [payee, owner, ref]);
+    return { intentId, amount, owner };
+  }
+  const [intentId, amount, payer] = await read<readonly [Hex, bigint, Address]>("paymentForRef", [payee, ref]);
+  return { intentId, amount, owner: payer };
 }
 
 export const nativeChainIdOnChain = () => read<string>("nativeChainId");
 
 /** The memo the owner must sign for this policy, computed by the contract itself. */
-export const policyMemo = (owner: Address, agent: Address, validUntil: bigint, payees: readonly PayeeRule[]) =>
-  read<string>("policyMemo", [owner, agent, validUntil, payees]);
+export const policyMemo = (owner: Address, agent: Address, terms: PolicyTerms, payees: readonly PayeeRule[]) =>
+  read<string>("policyMemo", GUARD_V2 ? [owner, agent, terms, payees] : [owner, agent, terms.validUntil, payees]);
 
 /**
  * Every payment made today (UTC) for this owner, from `recentPayments`

@@ -116,7 +116,7 @@ export function useWallet(): WalletApi {
   return ctx;
 }
 
-export function WalletButton() {
+export function WalletButton({ compact }: { compact?: boolean }) {
   const { state, connect, disconnect } = useWallet();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -139,42 +139,42 @@ export function WalletButton() {
   switch (state.status) {
     case "detecting":
       return (
-        <span className="wallet-link" aria-live="polite">
-          <span className="dot" /> <span className="faint">QoreX</span>
+        <span className="wallet-btn" aria-live="polite">
+          <span className="spinner" style={{ width: 12, height: 12 }} /> QoreX
         </span>
       );
     case "absent":
       return (
-        <a className="wallet-link off" href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
-          <span className="dot" /> Get QoreX
+        <a className="wallet-btn" href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
+          <span className="dot" /> Install QoreX
         </a>
       );
     case "connecting":
       return (
-        <span className="wallet-link" aria-live="polite">
+        <span className="wallet-btn" aria-live="polite">
           <span className="spinner" style={{ width: 12, height: 12 }} /> Connecting
         </span>
       );
     case "disconnected":
       return (
-        <button className="wallet-link off" onClick={() => void connect()} title={state.error}>
-          <span className="dot" /> Connect QoreX
+        <button className="wallet-btn primary" onClick={() => void connect()} title={state.error}>
+          Connect QoreX
         </button>
       );
     case "connected":
       return (
         <div style={{ position: "relative" }} ref={menu}>
-          <button className="wallet-link on" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <button className="wallet-btn on" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)} aria-label={`Wallet ${state.account.address}`}>
             <span className="dot" />
-            <span className="hash" style={{ color: "var(--text)", fontSize: "0.85rem" }}>
-              {shortAddress(state.account.address, 7, 4)}
+            <span className="mono" style={{ fontSize: "0.82rem", fontWeight: 500 }}>
+              {compact ? shortAddress(state.account.address, 6, 4) : shortAddress(state.account.address, 8, 4)}
             </span>
           </button>
           {open && (
             <div className="wallet-menu" role="dialog" aria-label="Wallet">
-              <span className="small muted">Connected with QoreX on QoreChain testnet</span>
+              <span className="xs muted">Connected with QoreX on QoreChain testnet</span>
               <span className="hash">{state.account.address}</span>
-              <span className="row">
+              <span className="row" style={{ gap: 16 }}>
                 <button
                   className="link-btn"
                   onClick={() =>
@@ -186,6 +186,9 @@ export function WalletButton() {
                 >
                   {copied ? "Copied" : "Copy address"}
                 </button>
+                <a className="small strong" href={`https://explore.qore.network/address/${state.account.address}`} target="_blank" rel="noreferrer">
+                  Explorer
+                </a>
                 <button
                   className="link-btn"
                   onClick={() => {
@@ -208,19 +211,21 @@ export function ConnectPrompt({ reason }: { reason: string }) {
   const { state, connect } = useWallet();
   if (state.status === "absent") {
     return (
-      <div className="note warn">
-        <div className="note-body">
-          <strong>QoreX is not installed in this browser.</strong>
-          <span>{reason}</span>
-          <span className="row">
-            <a href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
-              Chrome, Brave or Edge
-            </a>
-            <a href={QOREX_DOWNLOAD_URLS.firefox} target="_blank" rel="noreferrer">
-              Firefox
-            </a>
-          </span>
-          <span className="xs">On a phone, open this page inside the QoreX app’s browser.</span>
+      <div className="stack-sm">
+        <p className="muted">{reason}</p>
+        <div className="note warn">
+          <div className="note-body">
+            <strong>QoreX is not installed in this browser.</strong>
+            <span className="row" style={{ gap: 16 }}>
+              <a href={QOREX_DOWNLOAD_URLS.chrome} target="_blank" rel="noreferrer">
+                QoreX for Chrome, Brave or Edge
+              </a>
+              <a href={QOREX_DOWNLOAD_URLS.firefox} target="_blank" rel="noreferrer">
+                QoreX for Firefox
+              </a>
+            </span>
+            <span className="xs">On a phone, open this page inside the QoreX app’s browser.</span>
+          </div>
         </div>
       </div>
     );
@@ -230,6 +235,7 @@ export function ConnectPrompt({ reason }: { reason: string }) {
       <p className="muted">{reason}</p>
       <span>
         <button className="btn" onClick={() => void connect()} disabled={state.status === "connecting" || state.status === "detecting"}>
+          {state.status === "connecting" && <span className="spinner" aria-hidden />}
           {state.status === "connecting" ? "Connecting…" : "Connect QoreX"}
         </button>
       </span>

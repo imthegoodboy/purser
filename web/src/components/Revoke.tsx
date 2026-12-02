@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { keyBytes } from "../lib/agents";
+import { BRAND } from "../lib/contract";
 import { waitForNativeTx } from "../lib/chain";
 import { errorText } from "../lib/format";
 import { assertAccount, encodeMessages, loadSdk, signAndBroadcast, WalletError } from "../lib/qorex";
@@ -10,11 +11,11 @@ export function CliFallback({ command, children }: { command: string; children?:
   return (
     <div className="stack-sm">
       <span className="small">
-        {children ?? "You can do the same from the QoreGuard command line, on the machine where your agent runs:"}
+        {children ?? "You can do the same from the Purser command line, on the machine where your agent runs:"}
       </span>
       <CodeBlock code={command} label="Command" />
       <span className="xs faint">
-        The owner commands sign with <code>QOREGUARD_OWNER_MNEMONIC</code> (testnet demo owners). See the <a href="/mcp">install guide</a>.
+        The owner commands sign with <code>{BRAND.ownerMnemonicEnv}</code> (testnet owners). See the <a href="/mcp">install guide</a>.
       </span>
     </div>
   );
@@ -51,7 +52,7 @@ export function RevokeButton({
       await assertAccount(owner);
       const { revokeAuthenticatorMsg } = await loadSdk();
       const msgs = await encodeMessages([revokeAuthenticatorMsg({ owner, scheme: "ed25519", pubkey: keyBytes(keyHex) })]);
-      const { txHash } = await signAndBroadcast(msgs, "qoreguard: revoke agent", 300_000);
+      const { txHash } = await signAndBroadcast(msgs, "purser: revoke agent", 300_000);
       const tx = await waitForNativeTx(txHash, 60_000);
       if (tx.code !== 0) throw new WalletError("TX_FAILED", `QoreChain refused the revocation (code ${tx.code}): ${tx.log}`);
       setOpen(false);
@@ -65,7 +66,7 @@ export function RevokeButton({
 
   return (
     <>
-      <button className="btn danger-outline small" onClick={() => setOpen(true)} disabled={disabled}>
+      <button className="btn danger-outline sm" onClick={() => setOpen(true)} disabled={disabled}>
         <Icon d={ICONS.power} size={16} />
         Revoke
       </button>
@@ -89,7 +90,7 @@ export function RevokeButton({
           {error && (
             <Note tone="bad" role="alert">
               <span>{error.text}</span>
-              {error.fallback && <CliFallback command="qoreguard owner revoke" />}
+              {error.fallback && <CliFallback command={`${BRAND.cli} owner revoke`} />}
             </Note>
           )}
         </ConfirmDialog>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { PageHeader, SectionCard } from "../components/AppBits";
 import { Hash, Note, NotDeployed } from "../components/Bits";
+import { usePageMeta } from "../components/Meta";
 import { evmToQor } from "../lib/address";
 import { explorerAddress, explorerTx, GUARD, NETWORK } from "../lib/config";
 import { errorText, formatDateTime, formatWei, fromUnix } from "../lib/format";
@@ -10,13 +12,16 @@ const TICK: Record<string, string> = { pass: "✓", fail: "✕", note: "i" };
 const ZERO = `0x${"0".repeat(64)}`;
 
 export function Verify() {
+  usePageMeta("Verify a payment", "Re-check any Purser payment or note: the agent’s ML-DSA-87 signature, verified in your browser and by QoreChain’s pqcVerify precompile.");
   const [params, setParams] = useSearchParams();
   const [input, setInput] = useState(params.get("q") ?? "");
   const [state, setState] = useState<{ status: "idle" | "running" | "done" | "error"; v?: Verification; error?: string }>({ status: "idle" });
 
   async function run(q: string) {
     if (!q.trim()) return;
-    setParams({ q: q.trim() }, { replace: true });
+    const next = new URLSearchParams(params);
+    next.set("q", q.trim());
+    setParams(next, { replace: true });
     setState({ status: "running" });
     try {
       setState({ status: "done", v: await verifyInput(q) });
@@ -35,28 +40,27 @@ export function Verify() {
   const v = state.v;
   const intent = v?.found?.intent;
   const note = v?.found?.note;
+  const ownerAddr = intent?.owner ?? note?.owner ?? v?.recordOnly?.owner;
+  const agentAddr = intent?.agent ?? note?.agent ?? v?.recordOnly?.agent;
+  const txRef = v?.found?.nativeTx ?? v?.found?.evmTx ?? v?.recordOnly?.evmTx;
 
   return (
-    <div className="wrap narrow page">
-      <header className="page-head">
-        <h1 className="title">Verify a payment or note</h1>
-        <p className="lede">
-          Paste a QoreChain transaction hash, an EVM transaction hash or a payment id. Your browser re-checks the agent’s ML-DSA-87 signature
-          with FIPS 204 code, and asks QoreChain’s pqcVerify precompile to check it too.
-        </p>
-      </header>
-
-      <div className="stack-lg">
+    <>
+      <PageHeader
+        title="Verify a payment or note"
+        description="Paste a QoreChain transaction hash, an EVM transaction hash or a payment id. Your browser re-checks the agent’s ML-DSA-87 signature with FIPS 204 code and asks QoreChain’s pqcVerify precompile to check it too."
+      />
+      <div className="stack-lg" style={{ maxWidth: 860 }}>
         <NotDeployed what="Verification reads payments and notes from it." />
         <form
-          className="card stack"
+          className="card card-pad"
           onSubmit={(e) => {
             e.preventDefault();
             void run(input);
           }}
         >
           <div className="field">
-            <label htmlFor="verify-input">Transaction hash or payment id</label>
+            <label htmlFor="verify-input">Transaction hash, payment id or note id</label>
             <div className="input-row">
               <input
                 id="verify-input"
@@ -72,12 +76,12 @@ export function Verify() {
                 Verify
               </button>
             </div>
-            <span className="hint">Nothing is uploaded: the checks run in this browser against public chain data.</span>
+            <span className="hint">Nothing is uploaded: the checks run in this browser against public chain data. No wallet needed.</span>
           </div>
         </form>
 
         {state.status === "running" && (
-          <div className="card row small muted" aria-live="polite">
+          <div className="card card-pad row small muted" aria-live="polite">
             <span className="spinner" aria-hidden /> Looking it up on QoreChain and checking the signature…
           </div>
         )}
@@ -89,139 +93,143 @@ export function Verify() {
 
         {state.status === "done" && v && (
           <>
-            <div className={`note ${v.ok ? "ok" : "bad"}`} role="status">
-              <div className="note-body">
-                <strong>{v.ok ? "Every check passed." : "Some checks failed."}</strong>
-                <span>
-                  {intent
-                    ? `A payment of ${formatWei(intent.amount)} signed by the agent.`
-                    : note
-                      ? "A note signed by the agent."
-                      : v.recordOnly
-                        ? `A payment of ${formatWei(v.recordOnly.amount)} recorded by the contract.`
-                        : "A payment id recorded by the contract."}
-                </span>
-              </div>
-            </div>
+            <Note tone={v.ok ? "ok" : "bad"} role="status">
+              <strong>{v.ok ? "Every check passed." : "Some checks failed."}</strong>
+              <span>
+                {intent
+                  ? `A payment of ${formatWei(intent.amount)} signed by the agent.`
+                  : note
+                    ? "A note signed by the agent."
+                    : v.recordOnly
+                      ? `A payment of ${formatWei(v.recordOnly.amount)} recorded by the contract.`
+                      : "A payment id recorded by the contract."}
+              </span>
+            </Note>
 
             {(intent || note || v.recordOnly) && (
-              <section className="card stack">
-                <h2 className="card-title">{note ? "Note" : "Payment"}</h2>
-                <dl className="kv">
-                  {intent && (
-                    <>
-                      <dt>Amount</dt>
-                      <dd style={{ fontWeight: 700 }}>{formatWei(intent.amount)}</dd>
-                      <dt>Purpose</dt>
-                      <dd>{intent.purpose}</dd>
-                      <dt>Payee</dt>
-                      <dd>
-                        <Hash value={intent.payee} href={explorerAddress(intent.payee)} />
-                      </dd>
-                    </>
-                  )}
-                  {v.recordOnly && (
-                    <>
-                      <dt>Amount</dt>
-                      <dd style={{ fontWeight: 700 }}>{formatWei(v.recordOnly.amount)}</dd>
-                      <dt>Purpose</dt>
-                      <dd>{v.recordOnly.purpose}</dd>
-                      <dt>Payee</dt>
-                      <dd>
-                        <Hash value={v.recordOnly.payee} href={explorerAddress(v.recordOnly.payee)} />
-                      </dd>
-                    </>
-                  )}
-                  {note && (
-                    <>
-                      <dt>Text</dt>
-                      <dd>{note.text}</dd>
-                    </>
-                  )}
-                  <dt>Owner</dt>
-                  <dd>
-                    {(() => {
-                      const o = intent?.owner ?? note?.owner ?? v.recordOnly?.owner;
-                      return o ? <Hash value={evmToQor(o)} href={explorerAddress(o)} /> : null;
-                    })()}
-                  </dd>
-                  <dt>Agent</dt>
-                  <dd>
-                    {(() => {
-                      const a = intent?.agent ?? note?.agent ?? v.recordOnly?.agent;
-                      return a ? <Hash value={evmToQor(a)} href={explorerAddress(a)} /> : null;
-                    })()}
-                  </dd>
-                  {intent && intent.ref !== ZERO && (
-                    <>
-                      <dt>Invoice ref</dt>
-                      <dd>
-                        <Hash value={intent.ref} short />
-                      </dd>
-                    </>
-                  )}
-                  {intent && (
-                    <>
-                      <dt>Deadline</dt>
-                      <dd>{formatDateTime(fromUnix(intent.deadline))}</dd>
-                    </>
-                  )}
-                  {v.id && (
-                    <>
-                      <dt>{note ? "Note id" : "Payment id"}</dt>
-                      <dd>
-                        <Hash value={v.id} short />
-                      </dd>
-                    </>
-                  )}
-                  {(v.found?.nativeTx || v.found?.evmTx || v.recordOnly) && (
-                    <>
-                      <dt>Transaction</dt>
-                      <dd>
-                        {(() => {
-                          const t = v.found?.nativeTx ?? v.found?.evmTx ?? v.recordOnly!.evmTx;
-                          return (
-                            <a className="hash" href={explorerTx(t)} target="_blank" rel="noreferrer">
-                              {t.slice(0, 18)}…{t.slice(-6)}
-                            </a>
-                          );
-                        })()}
-                        {v.found?.time && <span className="faint xs"> · {formatDateTime(v.found.time)}</span>}
-                      </dd>
-                    </>
-                  )}
-                </dl>
-              </section>
+              <SectionCard title={note ? "Note" : "Payment"}>
+                <div className="card-body">
+                  <dl className="kv">
+                    {(intent || v.recordOnly) && (
+                      <>
+                        <dt>Amount</dt>
+                        <dd className="strong">{formatWei((intent ?? v.recordOnly)!.amount)}</dd>
+                        <dt>Purpose</dt>
+                        <dd>{(intent ?? v.recordOnly)!.purpose}</dd>
+                        <dt>Payee</dt>
+                        <dd>
+                          <Hash value={(intent ?? v.recordOnly)!.payee} href={explorerAddress((intent ?? v.recordOnly)!.payee)} short />
+                        </dd>
+                      </>
+                    )}
+                    {note && (
+                      <>
+                        <dt>Text</dt>
+                        <dd>{note.text}</dd>
+                      </>
+                    )}
+                    {ownerAddr && (
+                      <>
+                        <dt>Owner</dt>
+                        <dd>
+                          <Hash value={evmToQor(ownerAddr)} href={explorerAddress(ownerAddr)} short />
+                        </dd>
+                      </>
+                    )}
+                    {agentAddr && (
+                      <>
+                        <dt>Agent</dt>
+                        <dd>
+                          <Hash value={evmToQor(agentAddr)} href={explorerAddress(agentAddr)} short />
+                        </dd>
+                      </>
+                    )}
+                    {intent && intent.ref !== ZERO && (
+                      <>
+                        <dt>Invoice ref</dt>
+                        <dd>
+                          <Hash value={intent.ref} short />
+                        </dd>
+                      </>
+                    )}
+                    {intent && (
+                      <>
+                        <dt>Deadline</dt>
+                        <dd>{formatDateTime(fromUnix(intent.deadline))}</dd>
+                      </>
+                    )}
+                    {v.id && (
+                      <>
+                        <dt>{note ? "Note id" : "Payment id"}</dt>
+                        <dd>
+                          <Hash value={v.id} short />
+                        </dd>
+                      </>
+                    )}
+                    {txRef && (
+                      <>
+                        <dt>Transaction</dt>
+                        <dd>
+                          <a className="hash" href={explorerTx(txRef)} target="_blank" rel="noreferrer">
+                            {txRef.slice(0, 18)}…{txRef.slice(-6)}
+                          </a>
+                          {v.found?.time && <span className="muted xs"> ({formatDateTime(v.found.time)})</span>}
+                        </dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              </SectionCard>
             )}
 
-            <section className="card stack">
-              <h2 className="card-title">Checks</h2>
-              <ul className="checks" aria-live="polite">
-                {v.checks.map((c, i) => (
-                  <li key={c.key} className={`check ${c.state === "note" ? "info" : c.state}`} style={{ animationDelay: `${i * 90}ms` }}>
-                    <span className="tick" aria-hidden>
-                      {TICK[c.state]}
-                    </span>
-                    <div>
-                      <div className="check-title">{c.title}</div>
-                      <div className="check-detail">{c.detail}</div>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <SectionCard title="Checks">
+              <div className="card-body stack">
+                {v.signedText && (
+                  <div className="stack-sm">
+                    <span className="label">Text the agent signed</span>
+                    <div className="signed-text">{v.signedText}</div>
+                  </div>
+                )}
+                <ul className="checks" aria-live="polite">
+                  {v.checks.map((c) => (
+                    <li key={c.key} className={c.state === "note" ? "info" : c.state}>
+                      <span className="tick" aria-hidden>
+                        {TICK[c.state]}
+                      </span>
+                      <div>
+                        <div className="check-title">{c.title}</div>
+                        <div className="check-detail">{c.detail}</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </SectionCard>
           </>
         )}
 
-        <section className="card stack-sm">
-          <h2 className="subheading">What is checked</h2>
-          <ul className="small muted" style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>
-            <li>The QoreGuard contract recorded the payment (its id is marked as paid).</li>
-            <li>The agent identity has an ML-DSA-87 key registered on QoreChain ({NETWORK.nativeChainId}).</li>
-            <li>The agent’s signature over the exact payment text verifies in this browser (FIPS 204), and with the pqcVerify precompile.</li>
-          </ul>
-        </section>
+        <SectionCard title="What is checked">
+          <div className="card-body">
+            <ul className="checks">
+              {[
+                ["The contract recorded it", "Its id is marked as paid (or the note was stored)."],
+                ["The agent’s key is on chain", `The agent identity has an ML-DSA-87 key registered on QoreChain (${NETWORK.nativeChainId}), read from the pqcKeyStatus precompile.`],
+                ["The signature verifies twice", "The agent’s signature over the exact payment text verifies in this browser (FIPS 204) and with the pqcVerify precompile."],
+              ].map(([t, d], i) => (
+                <li key={t}>
+                  <span className="tick" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <div>
+                    <div className="check-title">{t}</div>
+                    <div className="check-detail">{d}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </SectionCard>
       </div>
-    </div>
+    </>
   );
 }

@@ -13,6 +13,7 @@ export const ICONS = {
   check: <path d="M5 12l4 4 10-10" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   arrowRight: <path d="M5 12h14 M13 6l6 6-6 6" />,
+  arrowLeft: <path d="M19 12H5 M11 6l-6 6 6 6" />,
   send: <path d="M4 12l16-8-6 16-2.5-6.5L4 12z" />,
   message: <path d="M4 5h16v11H9l-5 4V5z" />,
   note: <path d="M5 4h14v12l-4 4H5V4z M15 20v-4h4 M8 9h8 M8 13h5" />,
@@ -24,11 +25,26 @@ export const ICONS = {
   power: <path d="M12 3v8 M7 6.3a7 7 0 1 0 10 0" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   alert: <path d="M12 4l9 16H3l9-16z M12 10v4 M12 17h.01" />,
+  info: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 11v5 M12 8h.01" />,
   plus: <path d="M12 5v14M5 12h14" />,
   trash: <path d="M5 7h14 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3" />,
   external: <path d="M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6" />,
   globe: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M3 12h18 M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z" />,
   chip: <path d="M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4" />,
+  grid: <path d="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" />,
+  receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6 M9 16h3" />,
+  bell: <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4l2-2z M10 20a2 2 0 0 0 4 0" />,
+  store: <path d="M4 9l1.5-5h13L20 9 M4 9h16 M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0 M5 11v9h14v-9 M10 20v-5h4v5" />,
+  pulse: <path d="M3 12h4l2-6 4 12 2-6h6" />,
+  download: <path d="M12 4v11 M7 10l5 5 5-5 M5 20h14" />,
+  copy: <path d="M9 9h10v11H9z M5 15V4h10" />,
+  menu: <path d="M4 7h16 M4 12h16 M4 17h16" />,
+  more: <path d="M5 12h.01 M12 12h.01 M19 12h.01" />,
+  book: <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5z M4 19a2 2 0 0 1 2-2h13" />,
+  eye: <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />,
+  refresh: <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.3 4.9L20 16 M20 20v-4h-4" />,
+  chevronRight: <path d="M9 6l6 6-6 6" />,
+  home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4v-9z" />,
 };
 
 export function Icon({ d, size = 20 }: { d: ReactNode; size?: number }) {
@@ -39,13 +55,23 @@ export function Icon({ d, size = 20 }: { d: ReactNode; size?: number }) {
   );
 }
 
-/** The QoreGuard mark: a plain shield with a check. */
-export function Mark({ size }: { size?: number }) {
+/** The Purser mark: a P whose bowl holds a keyhole, on a blue tile. */
+export function Mark({ size = 28 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 32 32" width={size} height={size} aria-hidden>
-      <path d="M16 2.5l11 4.2v8.6c0 6.9-4.6 12.3-11 14.2-6.4-1.9-11-7.3-11-14.2V6.7l11-4.2z" fill="var(--brand)" />
-      <path d="M10.5 16.2l3.7 3.7 7.3-7.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="brand-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden>
+      <rect width="32" height="32" rx="8" fill="var(--primary)" />
+      <path d="M11.5 25V7.5h6a5.75 5.75 0 0 1 0 11.5h-6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="17.4" cy="13.25" r="1.7" fill="#fff" />
     </svg>
+  );
+}
+
+export function Brand({ to = "/" }: { to?: string }) {
+  return (
+    <Link to={to} className="brand" aria-label="Purser home">
+      <Mark />
+      Purser
+    </Link>
   );
 }
 
@@ -56,18 +82,34 @@ export function useCopy(): [boolean, (text: string) => void] {
   return [
     copied,
     (text: string) => {
-      void navigator.clipboard?.writeText(text).then(() => {
+      const done = () => {
         setCopied(true);
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => setCopied(false), 1400);
-      });
+        timer.current = setTimeout(() => setCopied(false), 1600);
+      };
+      if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text).then(done, done);
+      else done();
     },
   ];
 }
 
-export function Hash({ value, label, href, short }: { value: string; label?: string; href?: string; short?: boolean }) {
+export function CopyButton({ value, label = "value", text = "Copy" }: { value: string; label?: string; text?: string }) {
   const [copied, copy] = useCopy();
-  const shown = short && value.length > 20 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
+  return (
+    <button type="button" className="copy-btn" onClick={() => copy(value)} aria-label={`Copy ${label}`}>
+      <Icon d={copied ? ICONS.check : ICONS.copy} size={14} />
+      {copied ? "Copied" : text}
+      <span className="visually-hidden" aria-live="polite">
+        {copied ? `${label} copied` : ""}
+      </span>
+    </button>
+  );
+}
+
+export const shorten = (value: string, head = 10, tail = 8) => (value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value);
+
+export function Hash({ value, label, href, short, noCopy }: { value: string; label?: string; href?: string; short?: boolean; noCopy?: boolean }) {
+  const shown = short ? shorten(value) : value;
   return (
     <span className="hash-line">
       {label && <span className="hash-label">{label}</span>}
@@ -79,30 +121,28 @@ export function Hash({ value, label, href, short }: { value: string; label?: str
         <span className="hash" title={value}>
           {shown}
         </span>
-      )}{" "}
-      <button className="link-btn copy-btn" onClick={() => copy(value)} aria-label={`Copy ${label ?? "value"}`}>
-        {copied ? "Copied" : "Copy"}
-      </button>
+      )}
+      {!noCopy && <CopyButton value={value} label={label ?? "value"} />}
     </span>
   );
 }
 
-export type Tone = "ok" | "warn" | "bad" | "brand" | "neutral";
+export type Tone = "ok" | "warn" | "bad" | "brand" | "info" | "neutral";
 
 export function Pill({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
+  const cls = tone === "brand" ? "info" : tone === "neutral" ? "" : tone;
   return (
-    <span className={`status ${tone === "neutral" ? "" : tone}`}>
-      <span className="glyph" aria-hidden />
+    <span className={`pill ${cls}`}>
+      <span className="dot" aria-hidden />
       {children}
     </span>
   );
 }
 
-/** A check mark whose stroke draws itself. */
 export function Tick({ size = 13 }: { size?: number }) {
   return (
-    <svg className="tick-svg" width={size} height={size} viewBox="0 0 14 14" aria-hidden>
-      <path d="M2.5 7.4l2.9 2.9 6.1-6.6" pathLength={1} />
+    <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 7.4l2.9 2.9 6.1-6.6" />
     </svg>
   );
 }
@@ -111,11 +151,11 @@ export type StepState = "pending" | "active" | "done" | "failed";
 
 export function Steps({ steps }: { steps: Array<{ title: string; detail?: ReactNode; state: StepState }> }) {
   return (
-    <ol className="steps" aria-live="polite">
+    <ol className="progress" aria-live="polite">
       {steps.map((s, i) => (
-        <li key={i} className={`step ${s.state}`}>
+        <li key={i} className={s.state}>
           <span className="marker" aria-hidden>
-            {s.state === "done" ? <Tick /> : s.state === "failed" ? "!" : i + 1}
+            {s.state === "done" ? <Tick /> : s.state === "failed" ? "!" : s.state === "active" ? <span className="spinner" style={{ width: 12, height: 12 }} /> : i + 1}
           </span>
           <div>
             <div className="step-title">
@@ -146,9 +186,34 @@ export function SkeletonRows({ rows = 3 }: { rows?: number }) {
   );
 }
 
-export function Note({ tone, children, role }: { tone?: "ok" | "bad" | "warn" | "brand"; children: ReactNode; role?: "alert" | "status" }) {
+/** Placeholder rows shaped like a list of activity rows. */
+export function SkeletonList({ rows = 4 }: { rows?: number }) {
   return (
-    <div className={`note ${tone ?? ""}`} role={role}>
+    <ul className="rows" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="row-item">
+          <Skeleton width={34} height={34} />
+          <div className="row-main">
+            <Skeleton width={`${60 - i * 6}%`} height={16} />
+            <Skeleton width={`${40 - i * 4}%`} height={12} />
+          </div>
+          <Skeleton width={70} height={16} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const NOTE_ICON = { ok: ICONS.check, bad: ICONS.alert, warn: ICONS.alert, brand: ICONS.info };
+
+export function Note({ tone, children, role, icon = true }: { tone?: "ok" | "bad" | "warn" | "brand"; children: ReactNode; role?: "alert" | "status"; icon?: boolean }) {
+  return (
+    <div className={`note ${tone && tone !== "brand" ? tone : ""}`} role={role}>
+      {icon && (
+        <span className="note-icon">
+          <Icon d={NOTE_ICON[tone ?? "brand"]} size={18} />
+        </span>
+      )}
       <div className="note-body">{children}</div>
     </div>
   );
@@ -166,10 +231,32 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   );
 }
 
+/** A section that failed to load: what happened and a retry. */
+export function LoadError({ title, error, onRetry }: { title: string; error?: unknown; onRetry?: () => void }) {
+  return (
+    <Empty icon={ICONS.alert} title={title}>
+      {error !== undefined && <p>{error instanceof Error ? error.message.split("\n")[0] : String(error)}</p>}
+      {onRetry && (
+        <span className="row">
+          <button className="btn secondary sm" onClick={onRetry}>
+            <Icon d={ICONS.refresh} size={15} />
+            Try again
+          </button>
+        </span>
+      )}
+    </Empty>
+  );
+}
+
 /** Spent vs limit, as a bar. */
-export function Meter({ label, value, max, valueText, foot }: { label: string; value: bigint; max: bigint; valueText: string; foot?: ReactNode }) {
+/**
+ * Spent vs limit, as a bar (capped at 100%). `soft`: going over is not an
+ * alarm here (e.g. the limit was changed during the day), so stay neutral.
+ */
+export function Meter({ label, value, max, valueText, foot, soft }: { label: string; value: bigint; max: bigint; valueText: string; foot?: ReactNode; soft?: boolean }) {
   const pct = max > 0n ? Math.min(100, Number((value * 10_000n) / max) / 100) : 0;
-  const tone = pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
+  const over = max > 0n && value > max;
+  const tone = soft ? (over ? "over" : pct >= 80 ? "warn" : "") : pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
   return (
     <div className="meter">
       <div className="meter-top">
@@ -179,7 +266,7 @@ export function Meter({ label, value, max, valueText, foot }: { label: string; v
       <div className="meter-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
         <div className={`meter-fill ${tone}`} style={{ width: `${pct}%` }} />
       </div>
-      {foot && <div className="xs faint">{foot}</div>}
+      {foot && <div className="xs muted">{foot}</div>}
     </div>
   );
 }
@@ -188,10 +275,11 @@ export function CodeBlock({ code, label }: { code: string; label?: string }) {
   const [copied, copy] = useCopy();
   return (
     <div className="code-block">
-      <pre className="code" aria-label={label}>
+      <pre aria-label={label} tabIndex={0}>
         {code}
       </pre>
-      <button className="copy" onClick={() => copy(code)} aria-label={`Copy ${label ?? "code"}`}>
+      <button type="button" className={`code-copy ${copied ? "done" : ""}`} onClick={() => copy(code)} aria-label={`Copy ${label ?? "code"}`}>
+        <Icon d={copied ? ICONS.check : ICONS.copy} size={14} />
         {copied ? "Copied" : "Copy"}
       </button>
     </div>
@@ -203,9 +291,9 @@ export function NotDeployed({ what }: { what: string }) {
   if (GUARD.address) return null;
   return (
     <Note tone="warn" role="status">
-      <strong>The QoreGuard contract is not deployed yet.</strong>
+      <strong>The Purser contract is not deployed yet.</strong>
       <span>
-        {what} The rest of the page reads live chain data. See <Link to="/mcp">the install guide</Link> to get your agent ready meanwhile.
+        {what} See <Link to="/mcp">the install guide</Link> to get your agent ready meanwhile.
       </span>
     </Note>
   );
@@ -272,6 +360,19 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A small set of mutually exclusive options (filters, client tabs). */
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
+          {text}
+        </button>
+      ))}
     </div>
   );
 }

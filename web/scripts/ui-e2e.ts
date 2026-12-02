@@ -1,5 +1,5 @@
 /**
- * ui-e2e.ts - drive the QoreGuard dashboard in Edge with a QoreX test double,
+ * ui-e2e.ts - drive the Purser dashboard in Edge with a QoreX test double,
  * against the live QoreChain testnet: connect, link an agent session key,
  * sign a payee policy (relayed to the contract by /api/relay), message the
  * agent, and revoke the key.
@@ -50,7 +50,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, `
 const b64url = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 
 async function main() {
-  console.log(`QoreGuard UI end-to-end against ${BASE} on ${NETWORK.nativeChainId}`);
+  console.log(`Purser UI end-to-end against ${BASE} on ${NETWORK.nativeChainId}`);
 
   step("A fresh QoreX owner, funded, with its ML-DSA-87 key registered");
   if (!env.RELAYER_MNEMONIC) throw new Error("RELAYER_MNEMONIC missing from .env");
@@ -71,7 +71,7 @@ async function main() {
   const identity = await deriveUnifiedAccount(generateMnemonic(), 0);
   const proof = signAuthenticatorLinkEd25519({ chainId: NETWORK.nativeChainId, account: owner.address, privateKey: sessionKey });
   const code =
-    "qg1:" +
+    "pr1:" +
     b64url(
       JSON.stringify({
         v: 1,
@@ -94,12 +94,13 @@ async function main() {
     current = page;
     page.on("pageerror", (e) => console.log(`  page error: ${e.message}`));
 
-    step("Connect QoreX on the console: no agents yet");
+    step("Connect QoreX on the overview: onboarding checklist, no agents yet");
     await page.goto(`${BASE}/app`);
     await page.getByRole("button", { name: "Connect QoreX" }).last().click();
-    await page.getByText("No agents linked to this account yet").waitFor({ timeout: 30_000 });
-    await shot(page, "1-console-empty");
-    ok("connected, empty state shown");
+    await page.getByText("Get your first agent paying").waitFor({ timeout: 30_000 });
+    await page.getByText("No agents linked yet").waitFor({ timeout: 30_000 });
+    await shot(page, "1-overview-empty");
+    ok("connected, onboarding and empty state shown");
 
     step("Link the agent: paste the code, set limits, sign in QoreX");
     await page.goto(`${BASE}/app/link`);
@@ -109,7 +110,9 @@ async function main() {
     await page.fill("#daily", "2");
     await page.fill("#hours", "2");
     await page.getByText("Pay up to 0.5 QOR at a time").waitFor();
+    await page.getByText("purser.mjs owner link pr1:").waitFor();
     await shot(page, "2-link-filled");
+    await page.getByText("Or try signing in QoreX").click();
     await page.getByRole("button", { name: "Link agent in QoreX" }).click();
     await page.getByText("E2E research agent is linked.").waitFor({ timeout: 120_000 });
     ok("session key linked on chain");
@@ -132,24 +135,27 @@ async function main() {
     await shot(page, "3-policy-saved");
     ok("policy verified and stored by the contract");
 
-    step("Console shows the agent as active, with its payee");
-    await page.goto(`${BASE}/app`);
-    await page.getByText("E2E research agent").first().waitFor({ timeout: 60_000 });
-    await page.locator(".agent-card .status.ok").first().waitFor({ timeout: 60_000 });
-    await shot(page, "4-console-active");
-    ok("agent card active");
+    step("Agents page shows the agent as active, with its payee");
+    await page.goto(`${BASE}/app/agents`);
+    // The on-chain label ("purser:0x<agent> <name>", 64 bytes) keeps only the start of a long name.
+    await page.getByText("E2E research").first().waitFor({ timeout: 60_000 });
+    await page.locator(".agent-card .pill.ok").first().waitFor({ timeout: 60_000 });
+    await page.getByText("weather-api").first().waitFor({ timeout: 60_000 });
+    await shot(page, "4-agents-active");
+    ok("agent card active with weather-api");
 
     step("Message the agent from the agent page");
     await page.goto(`${BASE}/app/agent/${identity.evm}`);
     await page.fill("#message", `E2E check ${new Date().toISOString()}: do not buy anything today.`);
     await page.getByRole("button", { name: "Sign and send" }).click();
     await page.getByText("Sent and verified by the chain.").waitFor({ timeout: 120_000 });
+    await page.goto(`${BASE}/app/messages`);
     await page.getByText("ML-DSA-87 verified by chain").first().waitFor({ timeout: 60_000 });
     await shot(page, "5-message-sent");
-    ok("message signed, included, listed as ML-DSA-87 verified");
+    ok("message signed, included, listed in Messages as ML-DSA-87 verified");
 
     step("Revoke the agent's session key (kill switch)");
-    await page.goto(`${BASE}/app`);
+    await page.goto(`${BASE}/app/agents`);
     await page.getByRole("button", { name: "Revoke" }).first().click();
     await page.getByRole("button", { name: "Revoke in QoreX" }).click();
     await page.getByText("Session key revoked.").waitFor({ timeout: 120_000 });
