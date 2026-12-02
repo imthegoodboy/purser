@@ -9,6 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
     "spike": "tsx scripts/spike.ts",
     "e2e": "tsx scripts/e2e.ts"
   },
