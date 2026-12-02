@@ -4,7 +4,7 @@
  * messages from websites, so linking, limits and revoking run here, signed by
  * an OwnerSigner (a QoreX-layout or SDK account) on the command line.
  */
-import { fetchSpendingRules, linkAuthenticatorMsgs, revokeAuthenticatorMsg, type UnifiedAccount } from "@qorechain/sdk";
+import { linkAuthenticatorMsgs, parseSpendingRules, revokeAuthenticatorMsg, type UnifiedAccount } from "@qorechain/sdk";
 import type { EncodeObject } from "@cosmjs/proto-signing";
 import { decodeTxRaw } from "@qorechain/qoresign";
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
@@ -14,6 +14,7 @@ import { QOREGUARD_ABI, Guard, type PayeeRule } from "./guard.ts";
 import { sendContractTx } from "./evm.ts";
 import { ChainRefusal, sendMsg, waitForTx } from "./native.ts";
 import { OWNER_MESSAGE_PREFIX, rawTx } from "./messages.ts";
+import { getJson } from "./rest.ts";
 import { RULE_ID, type LinkCode } from "./agent.ts";
 import type { OwnerSigner } from "./signer.ts";
 
@@ -53,7 +54,10 @@ export function qoreguardRule(perTxUqor: bigint, dailyUqor: bigint, guard: Addre
  * are kept, after ours.
  */
 async function rulesWithOurs(net: Network, owner: string, ours: ReturnType<typeof qoreguardRule>) {
-  const current = await fetchSpendingRules({ rest: net.rest, address: owner }).catch(() => null);
+  // A transient REST error must not read as "no rules": the update replaces the
+  // whole set, so it would delete the owner's other rules. Only 404 means none.
+  const body = await getJson(net, `/qorechain/abstractaccount/v1/accounts/${owner}/spending_rules`, { retries: 3 });
+  const current = body ? parseSpendingRules(body) : null;
   const others = (current?.rules ?? [])
     .filter((r) => r.id !== RULE_ID)
     .map((r) => ({
