@@ -249,9 +249,14 @@ export function LoadError({ title, error, onRetry }: { title: string; error?: un
 }
 
 /** Spent vs limit, as a bar. */
-export function Meter({ label, value, max, valueText, foot }: { label: string; value: bigint; max: bigint; valueText: string; foot?: ReactNode }) {
+/**
+ * Spent vs limit, as a bar (capped at 100%). `soft`: going over is not an
+ * alarm here (e.g. the limit was changed during the day), so stay neutral.
+ */
+export function Meter({ label, value, max, valueText, foot, soft }: { label: string; value: bigint; max: bigint; valueText: string; foot?: ReactNode; soft?: boolean }) {
   const pct = max > 0n ? Math.min(100, Number((value * 10_000n) / max) / 100) : 0;
-  const tone = pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
+  const over = max > 0n && value > max;
+  const tone = soft ? (over ? "over" : pct >= 80 ? "warn" : "") : pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
   return (
     <div className="meter">
       <div className="meter-top">

@@ -157,7 +157,7 @@ function Detail({ owner, agent, readOnly, connected }: OwnerCtx & { agent: Addre
               </div>
               <div className="card-body stack">
                 {rule && spent !== undefined && rule.dailyLimit > 0n && (
-                  <Meter label="Today against the chain’s daily limit" value={spent} max={rule.dailyLimit} valueText={`${formatQor(spent)} of ${formatQor(rule.dailyLimit)}`} />
+                  <Meter soft label="Today against the chain’s daily limit" value={spent} max={rule.dailyLimit} valueText={`${formatQor(spent)} of ${formatQor(rule.dailyLimit)}`} />
                 )}
                 {v?.policy?.agentDailyCap !== undefined && v.policy.agentDailyCap > 0n && (
                   <Meter

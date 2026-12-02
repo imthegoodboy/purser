@@ -110,6 +110,7 @@ export function AgentCard({
       <div className="agent-card-body">
         {view.agent && rule && rule.dailyLimit > 0n && spent !== undefined && view.status === "active" && (
           <Meter
+            soft
             label="Today against the chain’s daily limit"
             value={spent}
             max={rule.dailyLimit}

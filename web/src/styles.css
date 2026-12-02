@@ -675,6 +675,9 @@ hr {
 .meter-fill.bad {
   background: var(--bad);
 }
+.meter-fill.over {
+  background: #8aa4c8;
+}
 
 /* hashes and copy */
 .hash {

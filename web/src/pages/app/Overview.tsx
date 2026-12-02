@@ -47,7 +47,9 @@ function Dashboard({ owner, readOnly }: OwnerCtx) {
 
   const rule = chain.data?.activeRule;
   const views = agents.data ?? [];
-  const live = views.filter((v) => v.agent || v.status === "active" || v.status === "no-policy");
+  // Agents that can act now; the rest (revoked or expired keys only) are listed on the Agents page.
+  const live = views.filter((v) => v.activeKey);
+  const inactive = views.filter((v) => !v.activeKey && v.agent);
   const active = views.filter((v) => v.status === "active");
   const names = namesFrom(views);
   const todayUqor = today.data?.reduce((s, p) => s + weiToUqor(p.amount), 0n);
@@ -107,7 +109,7 @@ function Dashboard({ owner, readOnly }: OwnerCtx) {
         <div className="card tile">
           <span className="tile-label">Agents</span>
           <span className="tile-value">{agents.data ? `${active.length} active` : chain.isError ? "Unavailable" : <Skeleton width="50%" height={28} />}</span>
-          <span className="tile-foot">{agents.data ? `${live.length} linked, ${views.length - live.length} past keys` : " "}</span>
+          <span className="tile-foot">{agents.data ? `${live.length} with a live key, ${inactive.length} inactive` : " "}</span>
         </div>
         <div className={`card tile ${alerts.active.length ? "alert" : ""}`}>
           <span className="tile-label">Paid today (UTC)</span>
@@ -123,14 +125,17 @@ function Dashboard({ owner, readOnly }: OwnerCtx) {
       {rule && todayUqor !== undefined && rule.dailyLimit > 0n && (
         <div className="card card-pad">
           <Meter
+            soft
             label="Paid through Purser today, against the chain’s daily limit for agent keys"
             value={todayUqor}
             max={rule.dailyLimit}
             valueText={`${formatQor(todayUqor)} of ${formatQor(rule.dailyLimit)}`}
             foot={
-              alerts.unguarded.length > 0
-                ? "Plain transfers by session keys also count toward the chain’s limit; see Alerts."
-                : "Counted from the payments the contract recorded since 00:00 UTC."
+              todayUqor > rule.dailyLimit
+                ? "More than the current limit: the daily limit was changed today, and QoreChain counts from the moment the rule was set. Purser counts every payment since 00:00 UTC."
+                : alerts.unguarded.length > 0
+                  ? "Plain transfers by session keys also count toward the chain’s limit; see Alerts."
+                  : "Counted from the payments the contract recorded since 00:00 UTC."
             }
           />
         </div>
@@ -189,6 +194,17 @@ function Dashboard({ owner, readOnly }: OwnerCtx) {
               <LoadError title="Could not read your agents from QoreChain" error={chain.error ?? agents.error} onRetry={() => void chain.refetch()} />
             ) : !agents.data ? (
               <SkeletonList rows={2} />
+            ) : live.length === 0 && inactive.length > 0 ? (
+              <Empty icon={ICONS.bot} title="No agent can act right now">
+                <p>
+                  {inactive.length} agent{inactive.length === 1 ? " has" : "s have"} only revoked or expired keys. Link a new key to use one again.
+                </p>
+                <span className="row">
+                  <Link className="btn secondary sm" to={href("/app/agents")}>
+                    See agents
+                  </Link>
+                </span>
+              </Empty>
             ) : live.length === 0 ? (
               <Empty icon={ICONS.bot} title="No agents linked yet">
                 <p>Install the MCP server, then paste your agent’s link code to give it a session key with limits you choose.</p>
