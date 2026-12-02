@@ -1,6 +1,6 @@
 # AI usage
 
-QoreGuard was built by a solo developer working with **Claude Code** (Anthropic's coding
+Purser was built by a solo developer working with **Claude Code** (Anthropic's coding
 agent, model Claude Opus 5.5) as an AI pair programmer. This file records what the AI did,
 what the person did, and how the AI's output was checked.
 
@@ -22,18 +22,23 @@ what the person did, and how the AI's output was checked.
   and its tests, the dashboard and its serverless relayer. The work ran in parallel: the
   lead session built the core library and MCP server while two helper agents built the
   contract (in a `feat/contracts` git worktree) and the dashboard (in `feat/web`), each
-  against a written spec (`docs/ARCHITECTURE.md`, `contracts/contracts/IQoreGuard.sol`).
-- **Testing.** Contract tests (Hardhat), MCP protocol tests with the official MCP client
-  over stdio, a live end-to-end run on the testnet that exercises every refusal path, and
-  browser checks of the dashboard.
+  against a written spec (`docs/ARCHITECTURE.md`, `contracts/contracts/IPurser.sol`).
+- **Audits.** Independent reviewer sessions audited the contract, the MCP server/core/relayer
+  and the project against every page of the fest rules; all findings were fixed or
+  documented ([docs/AUDIT.md](docs/AUDIT.md)).
+- **Testing.** 115 contract tests, core unit tests, MCP protocol tests with the official MCP
+  client over stdio and Streamable HTTP, the MCP Inspector, a 25-step live end-to-end run on
+  the testnet, browser tests of the owner app with the QoreX test double, and an unscripted
+  Claude Code session using the MCP server.
 
 ## What the person did
 
 - Chose the track and the idea from a shortlist, and set the quality bar: production
   ready, everything on chain, no mock data, privacy, a normal professional UI.
 - Set up the QoreX wallet on testnet and funded the deployer account.
-- Reviewed the result, runs the QCAI audit on the QoreChain dashboard and submits the
-  project.
+- Tested the owner flow with a real QoreX wallet (the payee policy signed in QoreX was
+  verified on chain), decided the rename to Purser, chose the extra features, reviewed the
+  result, runs the QCAI audit on the QoreChain dashboard and submits the project.
 
 ## How the AI's output was verified
 
