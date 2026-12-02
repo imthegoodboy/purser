@@ -1,9 +1,9 @@
 import type { Address } from "viem";
-import { QOREGUARD } from "./generated/qoreguard.ts";
+import { PURSER } from "./generated/purser.ts";
 
 /** The Purser contract on qorechain-diana; PURSER_ADDRESS overrides it. */
-export const DEPLOYED_GUARD: Address | null = QOREGUARD.address;
-export const DEPLOY_BLOCK = QOREGUARD.deployBlock;
+export const DEPLOYED_GUARD: Address | null = PURSER.address;
+export const DEPLOY_BLOCK = PURSER.deployBlock;
 
 export function guardAddress(env: Record<string, string | undefined> = globalThis.process?.env ?? {}): Address | null {
   const v = (env.PURSER_ADDRESS ?? env.QOREGUARD_ADDRESS)?.trim();
