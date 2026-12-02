@@ -29,6 +29,37 @@ interface IPurser {
         uint128 agentDailyCap; // wei per UTC day across all payees; 0 = only the payee caps
         uint128 budget; // wei in total under this policy version; 0 = no budget
         uint32 maxPaymentsPerDay; // payments per UTC day across all payees; 0 = no limit
+        uint128 approvalAbove; // a payment above this needs an owner-approved request; 0 = never
+    }
+
+    /// What the agent asks the owner to approve before a large payment.
+    struct ApprovalRequest {
+        address owner;
+        address agent;
+        address payee;
+        uint256 amount; // wei; the later intent must match exactly
+        bytes32 ref;
+        uint64 expiresAt; // unix seconds; at most 1 day after the request
+        uint64 salt;
+        string purpose; // 1..140 bytes; the later intent must match exactly
+    }
+
+    /// Lifecycle of an approval request (expiry is computed by clients from expiresAt).
+    enum RequestStatus {
+        None,
+        Pending,
+        Approved,
+        Declined,
+        Used
+    }
+
+    /// One approval request as listed by `recentRequests`.
+    struct RequestView {
+        bytes32 requestId;
+        ApprovalRequest request;
+        RequestStatus status;
+        uint64 policyVersion;
+        uint64 createdAt;
     }
 
     /// What the agent signs to pay. `owner` must be the caller (the account
@@ -67,6 +98,7 @@ interface IPurser {
         uint128 agentSpentToday; // paid to all payees in the current UTC day
         uint32 maxPaymentsPerDay; // 0 = no limit
         uint32 agentPaymentsToday; // payments in the current UTC day
+        uint128 approvalAbove; // 0 = no payment needs approval
     }
 
     /// A recorded payment.
@@ -129,6 +161,38 @@ interface IPurser {
         string purpose,
         bytes32 agentSigHash
     );
+
+    /// @notice The agent asked its owner to approve a payment.
+    /// @param owner     The owner asked.
+    /// @param agent     The agent asking.
+    /// @param requestId The request id.
+    /// @param payee     The payee.
+    /// @param amount    Wei.
+    /// @param ref       The payee's invoice reference (may be zero).
+    /// @param expiresAt When the request (and its approval) lapses.
+    /// @param purpose   Why the agent wants to pay.
+    event ApprovalRequested(
+        address indexed owner,
+        address indexed agent,
+        bytes32 indexed requestId,
+        address payee,
+        uint256 amount,
+        bytes32 ref,
+        uint64 expiresAt,
+        string purpose
+    );
+
+    /// @notice The owner approved a request with an ML-DSA-87-signed native transaction.
+    /// @param owner     The owner.
+    /// @param requestId The request id.
+    /// @param nativeTx  sha256 of the relayed TxRaw (information only).
+    event Approved(address indexed owner, bytes32 indexed requestId, bytes32 nativeTx);
+
+    /// @notice The owner declined a request with an ML-DSA-87-signed native transaction.
+    /// @param owner     The owner.
+    /// @param requestId The request id.
+    /// @param nativeTx  sha256 of the relayed TxRaw (information only).
+    event Declined(address indexed owner, bytes32 indexed requestId, bytes32 nativeTx);
 
     /// @notice The agent posted a note to its owner.
     /// @param owner        The owner the note is for.
@@ -224,6 +288,90 @@ interface IPurser {
     /// @param n        The note.
     /// @param agentSig The agent's 4,627-byte ML-DSA-87 signature over noteMessage(n).
     function postNote(Note calldata n, bytes calldata agentSig) external;
+
+    // ---- approvals of large payments (agent asks, owner signs with ML-DSA-87) ----
+
+    /// @notice The id of an approval request.
+    /// @param r The request.
+    /// @return id The request id.
+    function requestId(ApprovalRequest calldata r) external view returns (bytes32 id);
+
+    /// @notice "purser:request:v1:0x" + hex(requestId), signed by the agent like intentMessage.
+    /// @param r The request.
+    /// @return message The QoreSign data.
+    function requestMessage(ApprovalRequest calldata r) external view returns (string memory message);
+
+    /// @notice Record an agent's request for the owner to approve a payment.
+    ///         Sent by the agent's own account or by the owner's account.
+    /// @param r        The request.
+    /// @param agentSig The agent's 4,627-byte ML-DSA-87 signature over requestMessage(r).
+    function requestApproval(ApprovalRequest calldata r, bytes calldata agentSig) external;
+
+    /// @notice The memo the owner signs to approve a request.
+    /// @param id The request id.
+    /// @return memo "purser:v1:approve:0x" + hex(id).
+    function approveMemo(bytes32 id) external pure returns (string memory memo);
+
+    /// @notice The memo the owner signs to decline a request.
+    /// @param id The request id.
+    /// @return memo "purser:v1:decline:0x" + hex(id).
+    function declineMemo(bytes32 id) external pure returns (string memory memo);
+
+    /// @notice Approve a pending request. Anyone may submit; authority comes
+    ///         from the owner's ML-DSA-87 signature over a native transaction
+    ///         whose memo is approveMemo(id).
+    /// @param owner        The owner of the request.
+    /// @param id           The request id.
+    /// @param body         TxRaw.body_bytes of the owner's native transaction.
+    /// @param authInfo     TxRaw.auth_info_bytes.
+    /// @param classicalSig TxRaw.signatures[0] (not verified here).
+    function approve(
+        address owner,
+        bytes32 id,
+        bytes calldata body,
+        bytes calldata authInfo,
+        bytes calldata classicalSig
+    ) external;
+
+    /// @notice Decline a pending request, like approve with memo declineMemo(id).
+    /// @param owner        The owner of the request.
+    /// @param id           The request id.
+    /// @param body         TxRaw.body_bytes of the owner's native transaction.
+    /// @param authInfo     TxRaw.auth_info_bytes.
+    /// @param classicalSig TxRaw.signatures[0] (not verified here).
+    function decline(
+        address owner,
+        bytes32 id,
+        bytes calldata body,
+        bytes calldata authInfo,
+        bytes calldata classicalSig
+    ) external;
+
+    /// @notice One approval request.
+    /// @param id The request id.
+    /// @return request       The request (all zero when unknown).
+    /// @return status        Its status.
+    /// @return policyVersion The policy version it was made under.
+    /// @return createdAt     When it was recorded.
+    function requestOf(bytes32 id)
+        external
+        view
+        returns (ApprovalRequest memory request, RequestStatus status, uint64 policyVersion, uint64 createdAt);
+
+    /// @notice How many approval requests the owner received.
+    /// @param owner The owner.
+    /// @return count The number of requests.
+    function requestCount(address owner) external view returns (uint256 count);
+
+    /// @notice The owner's approval requests, newest first.
+    /// @param owner  The owner.
+    /// @param offset How many of the newest to skip.
+    /// @param limit  At most this many (capped at MAX_PAGE).
+    /// @return page The requests with their ids and status.
+    function recentRequests(address owner, uint256 offset, uint256 limit)
+        external
+        view
+        returns (RequestView[] memory page);
 
     // ---- reads for the dashboard, the MCP server and merchants ----
 
