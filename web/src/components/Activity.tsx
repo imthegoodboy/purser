@@ -164,6 +164,9 @@ export function ActivityFeed({
                     <a key="l" href={explorerAddress(i.n.agent)} target="_blank" rel="noreferrer">
                       Agent on explorer
                     </a>,
+                    <a key="v" href={`/verify?q=${i.n.noteId}`}>
+                      Verify
+                    </a>,
                   ]}
                 />
               ) : (

@@ -7,7 +7,8 @@ import { OwnerGate, ReadOnlyBanner, useOwner, useOwnerBasics, type Owner } from 
 import { buildAgentViews, fetchOwnerChainState } from "../lib/agents";
 import { shortAddress } from "../lib/address";
 import { explorerAddress, GUARD, LIMITS, NETWORK } from "../lib/config";
-import { errorText, formatQor } from "../lib/format";
+import { errorText, formatDateTime, formatQor, fromUnix, plural } from "../lib/format";
+import type { SessionKey } from "../lib/agents";
 import { paymentsToday } from "../lib/guard";
 
 export function Console() {
@@ -56,7 +57,10 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
   };
 
   const rule = chain.data?.activeRule;
-  const views = agents.data ?? [];
+  const all = agents.data ?? [];
+  // Keys that name no agent and no longer work are history: list them compactly.
+  const past = all.filter((v) => !v.agent && (v.status === "expired" || v.status === "revoked"));
+  const views = all.filter((v) => !past.includes(v));
   const activeCount = views.filter((v) => v.status === "active").length;
   const names = Object.fromEntries(views.filter((v) => v.agent).map((v) => [v.agent!, agentTitle(v)]));
   const payeeLabels = Object.fromEntries(views.flatMap((v) => v.payees.map((p) => [p.payee, p.label])));
@@ -92,7 +96,7 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
         <div className="card tile">
           <span className="tile-label">Agents</span>
           <span className="tile-value">{agents.data ? `${activeCount} active` : chain.isError ? "Unavailable" : <Skeleton width="50%" height={26} />}</span>
-          <span className="tile-foot">{agents.data ? `${views.length} linked in total` : " "}</span>
+          <span className="tile-foot">{agents.data ? `${views.length} shown, ${plural(past.length, "past key")}` : " "}</span>
         </div>
         <div className="card tile">
           <span className="tile-label">Chain limits for agent keys</span>
@@ -146,7 +150,7 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
             </div>
             <Skeleton height={12} />
           </div>
-        ) : views.length === 0 ? (
+        ) : views.length === 0 && past.length === 0 ? (
           <div className="card">
             <Empty icon={ICONS.bot} title="No agents linked to this account yet">
               <span className="small">
@@ -166,7 +170,8 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
             </Empty>
           </div>
         ) : (
-          views.map((v) => (
+          <>
+          {views.map((v) => (
             <AgentCard
               key={v.agent ?? v.keys[0]?.pubkeyHex}
               view={v}
@@ -176,7 +181,9 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
               readOnly={readOnly}
               onChanged={refresh}
             />
-          ))
+          ))}
+          {past.length > 0 && <PastKeys keys={past.flatMap((v) => v.keys)} />}
+          </>
         )}
       </section>
 
@@ -186,5 +193,38 @@ function Dashboard({ owner, readOnly, connected }: { owner: Owner; readOnly: boo
         Read live from {NETWORK.rest.replace("https://", "")} and {NETWORK.evmRpc.replace("https://", "")}. Refreshes every 30 seconds.
       </p>
     </div>
+  );
+}
+
+function PastKeys({ keys }: { keys: SessionKey[] }) {
+  return (
+    <details className="card list-card">
+      <summary className="row between" style={{ padding: "16px clamp(18px, 3vw, 24px)", cursor: "pointer" }}>
+        <span className="card-title">Expired and revoked session keys</span>
+        <span className="tag">{keys.length}</span>
+      </summary>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th style={{ paddingLeft: "clamp(18px, 3vw, 24px)" }}>Label</th>
+              <th>Key</th>
+              <th>State</th>
+              <th>Until</th>
+            </tr>
+          </thead>
+          <tbody>
+            {keys.map((k) => (
+              <tr key={k.pubkeyHex}>
+                <td style={{ paddingLeft: "clamp(18px, 3vw, 24px)" }}>{k.name || k.label || "Unnamed"}</td>
+                <td className="hash">{k.pubkeyHex.slice(0, 10)}…</td>
+                <td>{k.revoked ? "Revoked" : "Expired"}</td>
+                <td className="small">{formatDateTime(fromUnix(k.expiryUnix))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   );
 }

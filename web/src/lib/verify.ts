@@ -12,7 +12,7 @@
  */
 import { bytesToHex, decodeFunctionData, getAddress, hexToBytes, parseEventLogs, toBytes, type Address, type Hex } from "viem";
 import { guardCallsIn } from "./activity";
-import { fetchRestTx, MAX_LOG_RANGE, pqcKeyStatus, pqcVerifyOnChain, publicClient, type RestTx } from "./chain";
+import { fetchRestTx, MAX_LOG_RANGE, pqcKeyStatus, pqcVerifyOnChain, publicClient, searchTxs, type RestTx } from "./chain";
 import { GUARD, NETWORK } from "./config";
 import { errorText } from "./format";
 import { guardAddress, intentUsed } from "./guard";
@@ -126,6 +126,28 @@ async function findEvent(id: Hex, maxWindows = 40) {
   return undefined;
 }
 
+/**
+ * Find a payment or note by id among the latest QoreGuard executions on the
+ * chain (MsgExecuteEVM calldata; the EVM RPC does not return logs for them),
+ * asking the contract for each call's id.
+ */
+async function findInRecentExecutions(id: Hex): Promise<Found | undefined> {
+  const address = guardAddress();
+  const { txs } = await searchTxs("message.action='/qorechain.abstractaccount.v1.MsgExecuteEVM'", 100);
+  const calls = txs.filter((t) => t.code === 0).flatMap((t) => guardCallsIn(t).map((c) => ({ c, t })));
+  const ids = await Promise.all(
+    calls.map(({ c }) =>
+      (publicClient.readContract({ address, abi: GUARD.abi, functionName: c.functionName === "pay" ? "intentId" : "noteId", args: [c.args[0]] } as never) as Promise<Hex>).catch(
+        () => undefined,
+      ),
+    ),
+  );
+  const i = ids.findIndex((x) => x?.toLowerCase() === id.toLowerCase());
+  if (i < 0) return undefined;
+  const { c, t } = calls[i];
+  return fromCall(c.functionName, c.args, { nativeTx: t.txhash.toUpperCase(), time: new Date(t.timestamp), refusedReason: failureReason(t) });
+}
+
 /** Find what `input` names and run every check. */
 export async function verifyInput(input: string): Promise<Verification> {
   const s = input.trim();
@@ -142,6 +164,8 @@ export async function verifyInput(input: string): Promise<Verification> {
   ]);
   let found = native instanceof VerifyError ? undefined : native;
   found ??= evm instanceof VerifyError ? undefined : evm;
+  // An id (payment or note): look among the latest executions first, then in event logs.
+  if (!found) found = await findInRecentExecutions(h).catch(() => undefined);
 
   if (!found && used) {
     const ev = await findEvent(h);
@@ -172,7 +196,7 @@ export async function verifyInput(input: string): Promise<Verification> {
         ok: true,
         checks: [
           { key: "recorded", state: "pass", title: "Recorded by the contract", detail: "The contract marks this payment id as used." },
-          { key: "sig", state: "note", title: "Transaction not found", detail: "Its event was not found in the recent blocks. Paste the QoreChain transaction hash to verify the signature." },
+          { key: "sig", state: "note", title: "Transaction not found", detail: "It is not among the latest QoreGuard transactions. Paste its QoreChain transaction hash (the console links it) to re-verify the agent’s signature." },
         ],
       };
     }

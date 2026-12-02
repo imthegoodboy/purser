@@ -5,7 +5,10 @@
  */
 import { getAddress, type Address, type Hex } from "viem";
 import { GUARD, LIMITS, NETWORK, SELECTORS } from "./config";
+import { evmToQor, qorToEvm } from "./address";
+import { searchTxs } from "./chain";
 import { nowUnix } from "./format";
+import { base64ToBytes } from "./hybridTx";
 import { agentsOf, isDeployed, payeesOf, policyOf, type PayeeRule, type Policy } from "./guard";
 import { parseAuthenticatorLabel } from "./linkCode";
 import { loadSdk } from "./qorex";
@@ -123,12 +126,41 @@ function statusOf(key: SessionKey | undefined, allKeys: SessionKey[], policy: Po
 }
 
 /**
+ * Which agent identity relayed each session key's executions (MsgExecuteEVM /
+ * MsgExecuteCosmos run as the owner): the agent identity pays the gas for its
+ * own key, so this ties keys linked without a qg:0x… label to their agent.
+ * Found in the owner's recent transactions (the value they move makes the
+ * owner a message sender).
+ */
+export async function keyRelayers(ownerQor: string): Promise<Record<string, Address>> {
+  const { txs } = await searchTxs(`message.sender='${ownerQor}'`, 100);
+  const out: Record<string, Address> = {};
+  for (const t of txs) {
+    for (const m of t.tx.body.messages) {
+      if (!/MsgExecute(EVM|Cosmos)$/.test(m["@type"]) || m.account !== ownerQor || typeof m.pubkey !== "string" || typeof m.relayer !== "string") continue;
+      const hex = Array.from(base64ToBytes(m.pubkey), (b) => b.toString(16).padStart(2, "0")).join("");
+      try {
+        out[hex] ??= qorToEvm(m.relayer);
+      } catch {
+        // not a qor1 relayer
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Join the session keys with the contract's agents. One card per agent
  * identity (newest key first), plus one card per key that names no agent.
  */
-export async function buildAgentViews(owner: Address, state: OwnerChainState): Promise<AgentView[]> {
+export async function buildAgentViews(owner: Address, chainState: OwnerChainState): Promise<AgentView[]> {
   const now = nowUnix();
-  const contractAgents = isDeployed() ? await agentsOf(owner) : [];
+  const [contractAgents, relayers] = await Promise.all([
+    isDeployed() ? agentsOf(owner) : Promise.resolve([] as Address[]),
+    keyRelayers(evmToQor(owner)).catch(() => ({}) as Record<string, Address>),
+  ]);
+  // A key whose label names no agent is attributed to the identity that relayed its executions.
+  const state = { ...chainState, keys: chainState.keys.map((k) => (k.agent || !relayers[k.pubkeyHex] ? k : { ...k, agent: relayers[k.pubkeyHex] })) };
   const ids = new Map<string, Address>();
   for (const a of contractAgents) ids.set(a.toLowerCase(), a);
   for (const k of state.keys) if (k.agent) ids.set(k.agent.toLowerCase(), k.agent);

@@ -13,7 +13,7 @@ const BASE = process.env.UI_BASE ?? "http://localhost:5173";
 const SHOTS = process.env.SHOTS_DIR ?? "ui-shots";
 /** A testnet owner with a linked agent key, for read-only console views. */
 const OWNER = process.env.VIEW_OWNER ?? "qor1h5d6nx4gkqjg99mmsw7urlgq02aec3552x5894";
-const AGENT = process.env.VIEW_AGENT ?? "0x2a3a5b45eb1e7b4ad8a6f1cbb4ef37b31a1ff1a3";
+const AGENT = process.env.VIEW_AGENT ?? "0x02cdE80a40e2c3365f550d444CbAe5A643bFa674";
 const ONLY = process.env.ONLY?.split(",");
 
 const PAGES: Array<[string, string, string?]> = [
