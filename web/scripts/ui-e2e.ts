@@ -137,7 +137,8 @@ async function main() {
 
     step("Agents page shows the agent as active, with its payee");
     await page.goto(`${BASE}/app/agents`);
-    await page.getByText("E2E research agent").first().waitFor({ timeout: 60_000 });
+    // The on-chain label ("purser:0x<agent> <name>", 64 bytes) keeps only the start of a long name.
+    await page.getByText("E2E research").first().waitFor({ timeout: 60_000 });
     await page.locator(".agent-card .pill.ok").first().waitFor({ timeout: 60_000 });
     await page.getByText("weather-api").first().waitFor({ timeout: 60_000 });
     await shot(page, "4-agents-active");
