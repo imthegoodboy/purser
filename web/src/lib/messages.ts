@@ -6,6 +6,7 @@
  */
 import { hybridVerified, searchTxs, type RestTx } from "./chain";
 import { LIMITS, MEMO } from "./config";
+import { MESSAGE_PREFIXES } from "./contract";
 import { byteLength } from "./format";
 
 export interface OwnerMemoTx {
@@ -36,7 +37,7 @@ const isOwnerTransfer = (t: RestTx, owner: string) =>
 export async function ownerMemoTxs(owner: string, limit = 50): Promise<OwnerMemoTx[]> {
   const { txs } = await searchTxs(`message.sender='${owner}'`, limit);
   return txs
-    .filter((t) => isOwnerTransfer(t, owner) && t.tx.body.memo.startsWith("qoreguard:"))
+    .filter((t) => isOwnerTransfer(t, owner) && /^(qoreguard|purser):/.test(t.tx.body.memo))
     .map((t) => ({
       txHash: t.txhash.toUpperCase(),
       height: Number(t.height),
@@ -49,8 +50,8 @@ export async function ownerMemoTxs(owner: string, limit = 50): Promise<OwnerMemo
 
 export async function ownerMessages(owner: string): Promise<OwnerMessage[]> {
   return (await ownerMemoTxs(owner))
-    .filter((t) => t.memo.startsWith(MEMO.message) && t.code === 0)
-    .map((t) => ({ ...t, text: t.memo.slice(MEMO.message.length) }));
+    .filter((t) => t.code === 0 && MESSAGE_PREFIXES.some((p) => t.memo.startsWith(p)))
+    .map((t) => ({ ...t, text: t.memo.slice(MESSAGE_PREFIXES.find((p) => t.memo.startsWith(p))!.length) }));
 }
 
 export const messageMemo = (text: string) => `${MEMO.message}${text}`;

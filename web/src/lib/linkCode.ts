@@ -14,9 +14,11 @@
  */
 import { getAddress, isAddress, isHex, type Address, type Hex } from "viem";
 import { evmToQor, isQorAddress, qorToEvm } from "./address";
+import { LINK_PREFIXES, PROTOCOL } from "./contract";
 import { byteLength, truncateBytes } from "./format";
 
-export const LINK_CODE_PREFIX = "qg1:";
+/** The prefix the current MCP server prints; LINK_PREFIXES lists every accepted one (old qg1: codes too). */
+export const LINK_CODE_PREFIX = PROTOCOL.linkPrefix;
 
 export interface LinkCode {
   v: 1;
@@ -52,15 +54,16 @@ const hexOf = (v: unknown, bytes: number, what: string): Hex => {
 export function parseLinkCode(input: string): LinkCode {
   const code = input.trim().replace(/\s+/g, "");
   if (!code) throw new LinkCodeError("Paste the link code your agent printed.");
-  if (!code.startsWith(LINK_CODE_PREFIX)) throw new LinkCodeError(`A QoreGuard link code starts with “${LINK_CODE_PREFIX}”.`);
+  const prefix = LINK_PREFIXES.find((p) => code.startsWith(p));
+  if (!prefix) throw new LinkCodeError(`A Purser link code starts with “${LINK_CODE_PREFIX}”.`);
   let json: Record<string, unknown>;
   try {
-    json = JSON.parse(base64UrlToString(code.slice(LINK_CODE_PREFIX.length)));
+    json = JSON.parse(base64UrlToString(code.slice(prefix.length)));
   } catch (err) {
     throw err instanceof LinkCodeError ? err : new LinkCodeError("The code is damaged: it does not decode to JSON. Copy it again in full.");
   }
   if (!json || typeof json !== "object") throw new LinkCodeError("The code is damaged.");
-  if (json.v !== 1) throw new LinkCodeError(`This code is version ${String(json.v)}; this dashboard reads version 1. Update the QoreGuard MCP server or the page.`);
+  if (json.v !== 1) throw new LinkCodeError(`This code is version ${String(json.v)}; this dashboard reads version 1. Update the Purser MCP server or the page.`);
 
   const owner = String(json.owner ?? "").toLowerCase();
   if (!isQorAddress(owner)) throw new LinkCodeError("The code’s owner is not a qor1 address.");
@@ -84,10 +87,10 @@ export { evmToQor };
 /**
  * The authenticator label written on chain. It carries the agent identity's
  * 0x address so the dashboard can tell which session key belongs to which
- * agent: "qg:0x<agent> <name>", at most 64 bytes.
+ * agent: "purser:0x<agent> <name>" (v1: "qg:0x…"), at most 64 bytes.
  */
 export function authenticatorLabel(agentEvm: Address, name: string): string {
-  const head = `qg:${agentEvm.toLowerCase()}`;
+  const head = `${PROTOCOL.label}${agentEvm.toLowerCase()}`;
   const rest = truncateBytes(name.replace(/\s+/g, " ").trim(), 64 - head.length - 1);
   return rest ? `${head} ${rest}` : head;
 }
@@ -97,7 +100,7 @@ export function parseAuthenticatorLabel(label: string): { agent?: Address; name:
   const m = /0x[0-9a-fA-F]{40}/.exec(label);
   const agent = m ? getAddress(m[0]) : undefined;
   const name = label
-    .replace(/qg:0x[0-9a-fA-F]{40}/, "")
+    .replace(/(?:qg|purser):0x[0-9a-fA-F]{40}/, "")
     .replace(/0x[0-9a-fA-F]{40}/, "")
     .trim();
   return { agent, name };
