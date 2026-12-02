@@ -29,11 +29,28 @@ export function statusText(st: GuardStatus): string {
   lines.push(`Paid today      ${formatQor(st.agentSpentTodayUqor)} by this agent; ${formatQor(st.spentTodayUqor)} by all agents of this owner (Purser payments, UTC day)`);
   if (st.policy) {
     lines.push(`Payee policy    version ${st.policy.version}, valid until ${when(st.policy.validUntil)}${st.policy.expired ? " (EXPIRED)" : ""}, signed by the owner with ML-DSA-87`);
+    const p = st.policy;
+    const extra: string[] = [];
+    if (p.agentDailyCapUqor > 0n) extra.push(`agent ${formatQor(p.agentSpentTodayUqor)} of ${formatQor(p.agentDailyCapUqor)} today across payees`);
+    if (p.budgetUqor > 0n) extra.push(`budget ${formatQor(p.budgetUsedUqor)} of ${formatQor(p.budgetUqor)} used`);
+    if (p.maxPaymentsPerDay > 0) extra.push(`${p.paymentsToday} of ${p.maxPaymentsPerDay} payments today`);
+    if (p.approvalAboveUqor > 0n) extra.push(`payments above ${formatQor(p.approvalAboveUqor)} need the owner's approval (request_approval)`);
+    if (extra.length) lines.push(`  limits: ${extra.join("; ")}`);
     if (!st.policy.payees.length) lines.push("  (no payees: the agent is frozen)");
     for (const p of st.policy.payees) {
       lines.push(`  - ${p.label.padEnd(20)} ${p.address}  ${formatQor(p.leftTodayUqor)} left of ${formatQor(p.dailyCapUqor)} today`);
     }
   } else lines.push("Payee policy    none yet");
+  if (st.window) {
+    const w = st.window;
+    lines.push(
+      `Agent's EVM window ${w.live ? "LIVE" : "closed"}${w.scopedToPurser ? ", scoped to the Purser contract" : ""}: ${w.remainingTxs} txs, ${formatQor(w.remainingValueUqor)} and ${w.remainingBlocks} blocks left (used for notes, approval requests, relaying policies)`,
+    );
+  } else lines.push("Agent's EVM window none yet (opened automatically, scoped to the Purser contract, on the first note or approval request)");
+  if (st.approvals.length) {
+    lines.push("Approval requests:");
+    for (const a of st.approvals) lines.push(`  - ${a.status.toUpperCase()} ${formatQor(a.amountUqor)} to ${a.payee} for "${a.purpose}" (id ${a.id.slice(0, 18)}…, expires ${when(a.expiresAt)})`);
+  }
   if (st.problems.length) {
     lines.push("", "Problems:");
     for (const p of st.problems) lines.push(`  ! ${p}`);
