@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader, SectionCard, When } from "../../components/AppBits";
-import { Hash, Icon, ICONS, Pill, Skeleton } from "../../components/Bits";
+import { Hash, Pill, Skeleton } from "../../components/Bits";
 import { usePageMeta } from "../../components/Meta";
 import { publicClient } from "../../lib/chain";
 import { BRAND, HAS_APPROVALS, IS_V2 } from "../../lib/contract";
@@ -163,7 +163,7 @@ export function Status() {
           </ul>
           <div className="card-foot row" style={{ gap: 18 }}>
             <a href={NETWORK.explorer} target="_blank" rel="noreferrer">
-              <Icon d={ICONS.external} size={14} /> Explorer
+              Explorer
             </a>
             <a href={NETWORK.faucet} target="_blank" rel="noreferrer">
               Faucet
