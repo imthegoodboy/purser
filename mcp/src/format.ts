@@ -38,6 +38,10 @@ export function statusText(st: GuardStatus): string {
     lines.push("", "Problems:");
     for (const p of st.problems) lines.push(`  ! ${p}`);
   } else lines.push("", "Ready: the agent can pay the payees above within these limits.");
+  if (st.alerts.length) {
+    lines.push("", "Alerts for the owner:");
+    for (const a of st.alerts) lines.push(`  * ${a}`);
+  }
   return lines.join("\n");
 }
 

@@ -10,3 +10,4 @@ export * from "./owner.ts";
 export * from "./evm.ts";
 export * from "./tx.ts";
 export * from "./deployment.ts";
+export * from "./activity.ts";

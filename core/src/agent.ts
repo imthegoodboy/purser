@@ -22,6 +22,7 @@ import { txUrl, type Network } from "./config.ts";
 import { Guard, QOREGUARD_ABI, publicClient, type Note, type PaymentIntent } from "./guard.ts";
 import { broadcast, ChainRefusal, hybridVerified, waitForTx } from "./native.ts";
 import { balanceUqor } from "./rest.ts";
+import { sessionExecutions } from "./activity.ts";
 import { formatQor, uqorToWei, weiToUqor } from "./units.ts";
 
 export interface AgentKeys {
@@ -126,7 +127,11 @@ export interface GuardStatus {
   } | null;
   /** Paid through QoreGuard from this owner today (UTC), across all agents. */
   spentTodayUqor: bigint;
+  /** Successful session-key spends from the owner's account that did NOT go through QoreGuard (recent history). */
+  unguarded: { count: number; totalUqor: bigint; latest?: { txHash: string; to: string; amountUqor: bigint; time: string } };
   problems: string[];
+  /** Things the owner should know that do not stop the agent. */
+  alerts: string[];
 }
 
 export class QoreGuardAgent {
@@ -155,7 +160,7 @@ export class QoreGuardAgent {
 
   async status(): Promise<GuardStatus> {
     const now = Math.floor(Date.now() / 1000);
-    const [ownerBal, gasBal, pqc, auths, rules, nonce, policy, payees, recent] = await Promise.all([
+    const [ownerBal, gasBal, pqc, auths, rules, nonce, policy, payees, recent, execs] = await Promise.all([
       balanceUqor(this.net, this.ownerQor),
       balanceUqor(this.net, this.keys.identity.cosmos),
       fetchPqcStatus({ rest: this.net.rest, address: this.keys.identity.cosmos }).catch(() => null),
@@ -165,7 +170,9 @@ export class QoreGuardAgent {
       this.guard.policyOf(this.ownerEvm, this.agentEvm).catch(() => null),
       this.guard.payeesOf(this.ownerEvm, this.agentEvm).catch(() => []),
       this.guard.recentPayments(this.ownerEvm, 0, 50).catch(() => []),
+      sessionExecutions(this.net, this.ownerQor, this.guard.address, 50).catch(() => []),
     ]);
+    const outside = execs.filter((e) => !e.guarded && e.success && e.amountUqor > 0n);
 
     const me = auths.find((a) => a.pubkeyHex.toLowerCase() === this.sessionPubkeyHex);
     const expiresAt = me ? Number(me.expiryUnix) : null;
@@ -199,6 +206,9 @@ export class QoreGuardAgent {
     else if (policyView.expired) problems.push("The owner's payee policy for this agent has expired.");
     else if (!policyView.payees.length) problems.push("The owner's policy allows no payees (the agent is frozen).");
     if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (qoreguard register).");
+    const alerts: string[] = [];
+    if (outside.length)
+      alerts.push(`${outside.length} recent session-key transfer(s) from the owner's account did not go through QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
     if (gasBal < 200_000n) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees; send it some testnet QOR.`);
 
     return {
@@ -208,7 +218,13 @@ export class QoreGuardAgent {
       chainRule: rule ? { perTxUqor: rule.perTxLimit, dailyUqor: rule.dailyLimit, allowedEvmCalls: rule.allowedEvmCalls } : null,
       policy: policyView,
       spentTodayUqor: spentToday,
+      unguarded: {
+        count: outside.length,
+        totalUqor: outside.reduce((s, e) => s + e.amountUqor, 0n),
+        latest: outside[0] ? { txHash: outside[0].txHash, to: outside[0].to, amountUqor: outside[0].amountUqor, time: outside[0].time } : undefined,
+      },
       problems,
+      alerts,
     };
   }
 
