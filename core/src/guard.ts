@@ -89,6 +89,7 @@ export class Guard {
   noteCount = (owner: Address) => this.read<bigint>("noteCount", [owner]);
   recentNotes = (owner: Address, offset = 0, limit = 20) => this.read<readonly NoteRecord[]>("recentNotes", [owner, BigInt(offset), BigInt(limit)]);
   intentUsed = (id: Hex) => this.read<boolean>("intentUsed", [id]);
+  noteUsed = (id: Hex) => this.read<boolean>("noteUsed", [id]);
   intentId = (p: PaymentIntent) => this.read<Hex>("intentId", [p]);
   intentMessage = (p: PaymentIntent) => this.read<string>("intentMessage", [p]);
   noteId = (n: Note) => this.read<Hex>("noteId", [n]);

@@ -20,7 +20,7 @@ import { bytesToHex, decodeErrorResult, encodeFunctionData, hexToBytes, isHex, k
 import { toEvm, toQor } from "./address.ts";
 import { txUrl, type Network } from "./config.ts";
 import { Guard, QOREGUARD_ABI, publicClient, type Note, type PaymentIntent } from "./guard.ts";
-import { broadcast, ChainRefusal, hybridVerified, waitForTx } from "./native.ts";
+import { broadcast, ChainRefusal, hybridVerified, TxPending, waitForTx } from "./native.ts";
 import { balanceUqor } from "./rest.ts";
 import { sessionExecutions } from "./activity.ts";
 import { formatQor, uqorToWei, weiToUqor } from "./units.ts";
@@ -251,12 +251,28 @@ export class QoreGuardAgent {
     return bytesToHex(pqSign(this.keys.identity.pqc.secretKey, messagePqSignBytes(this.net.chainId, data)));
   }
 
-  /** Execute a call on QoreGuard from the owner's account through the session key. */
-  private async execute(data: Hex, valueWei: bigint, memo: string) {
-    const [{ nonce }, digestVersion] = await Promise.all([
+  /** One execution at a time per agent: the session key's nonce is a single counter. */
+  private execQueue: Promise<unknown> = Promise.resolve();
+  private lastNonce: bigint | null = null;
+
+  /**
+   * Execute a call on QoreGuard from the owner's account through the session key.
+   * `confirm` asks the contract whether the action took effect (intentUsed /
+   * noteUsed): after a timeout or an unreadable result, that is the truth.
+   */
+  private execute(data: Hex, valueWei: bigint, memo: string, confirm: () => Promise<boolean>) {
+    const run = this.execQueue.then(() => this.executeOnce(data, valueWei, memo, confirm, 0));
+    this.execQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async executeOnce(data: Hex, valueWei: bigint, memo: string, confirm: () => Promise<boolean>, attempt: number): Promise<{ txHash: string; height?: number; pqcVerified: boolean; gasUsed: bigint }> {
+    const [fetched, digestVersion] = await Promise.all([
       fetchAuthNonce({ rest: this.net.rest, address: this.ownerQor, pubkey: sessionPublicKey(this.keys) }),
       resolveEvmAuthDigestVersion({ rest: this.net.rest }),
     ]);
+    // The REST view can lag one block behind our own last execution.
+    const nonce = this.lastNonce !== null && this.lastNonce + 1n > fetched.nonce ? this.lastNonce + 1n : fetched.nonce;
     const msg = await buildPhantomExecuteEvm({
       wallet: sessionWallet(this.keys) as any,
       relayer: this.keys.identity.cosmos,
@@ -269,12 +285,36 @@ export class QoreGuardAgent {
       nonce,
       digestVersion,
     });
-    const res = await broadcast(this.net, this.keys.identity, [msg], { memo, gas: ENVELOPE_GAS });
+    let res;
+    try {
+      res = await broadcast(this.net, this.keys.identity, [msg], { memo, gas: ENVELOPE_GAS });
+    } catch (e) {
+      if (e instanceof TxPending) {
+        const seen = e.txHash ? await waitForTx(this.net, e.txHash, 30_000) : null;
+        if (!seen && !(await confirm().catch(() => false)))
+          throw new TxPending(`Submitted${e.txHash ? ` as ${e.txHash}` : ""} but not confirmed yet; it may still land. Check it before trying again (check_transaction / list_payments).`, e.txHash);
+        this.lastNonce = nonce;
+        return { txHash: e.txHash ?? "", pqcVerified: seen ? hybridVerified(seen.tx_response.events) : false, gasUsed: 0n };
+      }
+      // Our nonce was taken (another process using the same keys): read it again once.
+      if (attempt === 0 && e instanceof ChainRefusal && /replay|nonce|sequence/i.test(e.message) && !/spending limit|permission/i.test(e.message)) {
+        this.lastNonce = null;
+        return this.executeOnce(data, valueWei, memo, confirm, 1);
+      }
+      if (!(e instanceof ChainRefusal) && (await confirm().catch(() => false))) return { txHash: "", pqcVerified: false, gasUsed: 0n };
+      throw e;
+    }
+    this.lastNonce = nonce;
     if (res.code !== 0) throw new ChainRefusal(`QoreChain refused the transaction (code ${res.code}): ${res.rawLog ?? ""}`, res.code, undefined, res.txHash);
     const indexed = await waitForTx(this.net, res.txHash, 20_000);
     const events = (indexed?.tx_response?.events ?? res.events) as any[];
     const [x] = decodeAuthenticatorExecutions({ msgResponses: res.msgResponses as any, events: events as any }, [msg]);
-    if (x && !x.success) {
+    if (!x) {
+      // No execution result to read: ask the contract instead of guessing.
+      if (await confirm().catch(() => false)) return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: 0n };
+      throw new TxPending(`Included in ${res.txHash}, but the contract does not show it yet. Check it before trying again.`, res.txHash);
+    }
+    if (!x.success) {
       let reason: string | undefined = decodeRevert(x.ret) ?? x.reason;
       if ((!reason || /execution reverted/i.test(reason)) && x.lane === "evm") {
         // The chain reports only "execution reverted"; the same call as a dry
@@ -287,9 +327,8 @@ export class QoreGuardAgent {
       const why = reason ?? x.vmError ?? "execution failed";
       throw new ChainRefusal(/^the QoreGuard/i.test(why) ? why.replace(/^t/, "T") : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
     }
-    return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: x?.gasUsed ?? 0n };
+    return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: x.gasUsed ?? 0n };
   }
-
   /** Dry-run a call from the owner's address: a revert here costs nothing and names the rule. */
   private async simulate(data: Hex, valueWei: bigint) {
     try {
@@ -334,7 +373,7 @@ export class QoreGuardAgent {
     const agentSig = this.signQoreSign(message);
     const data = encodeFunctionData({ abi: QOREGUARD_ABI, functionName: "pay", args: [intent, agentSig] });
     if (!input.skipChecks) await this.simulate(data, intent.amount);
-    const r = await this.execute(data, intent.amount, `qoreguard pay ${formatQor(input.amountUqor)}`);
+    const r = await this.execute(data, intent.amount, `qoreguard pay ${formatQor(input.amountUqor)}`, () => this.guard.intentUsed(intentId));
     return {
       ...r,
       intentId,
@@ -356,7 +395,7 @@ export class QoreGuardAgent {
     const agentSig = this.signQoreSign(message);
     const data = encodeFunctionData({ abi: QOREGUARD_ABI, functionName: "postNote", args: [note, agentSig] });
     await this.simulate(data, 0n);
-    const r = await this.execute(data, 0n, "qoreguard note");
+    const r = await this.execute(data, 0n, "qoreguard note", () => this.guard.noteUsed(noteId));
     return { ...r, noteId, signedMessage: message, explorer: txUrl(r.txHash) };
   }
 }
