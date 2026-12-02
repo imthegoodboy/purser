@@ -131,6 +131,35 @@ export function buildServer(ctx: Context): McpServer {
   );
 
   server.registerTool(
+    "list_payments",
+    {
+      title: "This agent's payment receipts",
+      description:
+        "The payments this agent made through QoreGuard, newest first, as recorded by the contract: amount, payee, purpose, time, invoice reference and intent id (each intent was signed with the agent's ML-DSA-87 key). Use it to reconcile what was bought or to show the owner receipts.",
+      inputSchema: { limit: z.number().int().min(1).max(50).default(10) },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    ({ limit }) =>
+      guarded(async () => {
+        const agent = await ctx.agent();
+        const [rows, payees] = await Promise.all([agent.guard.recentPayments(agent.ownerEvm, 0, 50), agent.guard.payeesOf(agent.ownerEvm, agent.agentEvm).catch(() => [])]);
+        const label = new Map(payees.map((p) => [p.rule.payee.toLowerCase(), p.rule.label]));
+        const mine = rows.filter((p) => p.agent.toLowerCase() === agent.agentEvm.toLowerCase()).slice(0, limit);
+        if (!mine.length) return ok("No payments by this agent yet.");
+        return ok(
+          mine
+            .map((p) => {
+              const when = new Date(Number(p.at) * 1000).toISOString().replace(".000Z", "Z");
+              const to = label.get(p.payee.toLowerCase()) ?? p.payee;
+              const ref = /^0x0+$/.test(p.ref) ? "" : `  ref ${p.ref.slice(0, 18)}…`;
+              return `${when}  ${formatQor(p.amount / 1_000_000_000_000n)} to ${to} for "${p.purpose}"${ref}\n  intent ${p.intentId}`;
+            })
+            .join("\n"),
+        );
+      }),
+  );
+
+  server.registerTool(
     "send_note",
     {
       title: "Send the owner a signed note",

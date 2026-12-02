@@ -34,6 +34,7 @@ test("lists the QoreGuard tools with schemas and instructions", async () => {
       "fetch_paid",
       "guard_status",
       "list_payees",
+      "list_payments",
       "pay",
       "read_owner_messages",
       "send_note",
