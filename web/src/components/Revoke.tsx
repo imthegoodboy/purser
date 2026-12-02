@@ -66,7 +66,7 @@ export function RevokeButton({
 
   return (
     <>
-      <button className="btn danger-outline small" onClick={() => setOpen(true)} disabled={disabled}>
+      <button className="btn danger-outline sm" onClick={() => setOpen(true)} disabled={disabled}>
         <Icon d={ICONS.power} size={16} />
         Revoke
       </button>
