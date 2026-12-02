@@ -18,7 +18,7 @@ import {
 import { messagePqSignBytes, pqSign } from "@qorechain/qoresign";
 import { bytesToHex, decodeErrorResult, encodeFunctionData, hexToBytes, isHex, keccak256, type Address, type Hex } from "viem";
 import { toEvm, toQor } from "./address.ts";
-import { txUrl, type Network } from "./config.ts";
+import { GAS_PRICE_UQOR, txUrl, type Network } from "./config.ts";
 import { Guard, QOREGUARD_ABI, publicClient, type Note, type PaymentIntent } from "./guard.ts";
 import { broadcast, ChainRefusal, hybridVerified, TxPending, waitForTx } from "./native.ts";
 import { balanceUqor } from "./rest.ts";
@@ -203,6 +203,7 @@ export class QoreGuardAgent {
         : null;
 
     const problems: string[] = [];
+    const alertsEarly: string[] = [];
     if (state === "not-linked") problems.push("The owner has not linked this agent yet: give them the link code (qoreguard link-code).");
     if (state === "revoked") problems.push("The owner revoked this agent. It can no longer spend.");
     if (state === "expired") problems.push("The agent's session key expired. Ask the owner to link it again.");
@@ -212,10 +213,12 @@ export class QoreGuardAgent {
     else if (policyView.expired) problems.push("The owner's payee policy for this agent has expired.");
     else if (!policyView.payees.length) problems.push("The owner's policy allows no payees (the agent is frozen).");
     if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (qoreguard register).");
-    const alerts: string[] = [];
+    const alerts: string[] = [...alertsEarly];
     if (outside.length)
       alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
-    if (gasBal < 200_000n) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees; send it some testnet QOR.`);
+    const perAction = BigInt(Math.ceil(ENVELOPE_GAS * GAS_PRICE_UQOR));
+    if (gasBal < perAction) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees, less than one action (~${formatQor(perAction)}); send it some testnet QOR.`);
+    else if (gasBal < perAction * 5n) alertsEarly.push(`Fees are running low: about ${gasBal / perAction} actions left (${formatQor(gasBal)}).`);
 
     return {
       owner: { address: this.ownerQor, evm: this.ownerEvm, balanceUqor: ownerBal },
