@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /**
  * Talks to the bundled server over stdio with the official MCP client, the way
  * Claude Code does. Needs `pnpm build` first and network access to the testnet.
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const BIN = new URL("../dist/qoreguard.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const BIN = fileURLToPath(new URL("../dist/qoreguard.mjs", import.meta.url));
 
 async function connect(env: Record<string, string> = {}) {
   const transport = new StdioClientTransport({

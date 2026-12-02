@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /**
  * A scripted agent session: drives the QoreGuard MCP server over stdio with
  * the official MCP client, exactly as an AI client would, and prints each tool
@@ -8,7 +9,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const BIN = new URL("../dist/qoreguard.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const BIN = fileURLToPath(new URL("../dist/qoreguard.mjs", import.meta.url));
 const FORECAST = process.argv[2] ?? "https://qoreguard.vercel.app/api/demo/forecast?city=Berlin";
 const slow = (ms: number) => new Promise((r) => setTimeout(r, Number(process.env.DEMO_PAUSE ?? "1") * ms));
 

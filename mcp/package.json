@@ -9,7 +9,7 @@
     "qoreguard": "dist/qoreguard.mjs"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "tsc --noEmit && node scripts/build.mjs",
     "dev": "tsx src/cli.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
