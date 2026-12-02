@@ -8,9 +8,11 @@
  *    (HMAC-SHA256 with a server secret, so nobody else can mint refs).
  * 2. The agent pays through QoreGuard: `pay(intent{ payee, amount, ref, … })`,
  *    which records `paymentForRef[payee][ref]` on chain.
- * 3. With `ref` and `expires`, it checks the HMAC, then asks the contract
- *    `paymentForRef(payee, ref)`. Paid in full: it returns the real 3-day
- *    forecast from Open-Meteo with the payment proof. Otherwise 402 again.
+ * 3. With `ref`, `expires` and `payer` (the paying owner account), it checks
+ *    the HMAC, then asks the contract `paymentForRef(payee, payer, ref)` — refs
+ *    are per payer, so nobody can squat someone else's invoice. Paid in full:
+ *    it returns the real 3-day forecast from Open-Meteo with the payment proof.
+ *    Otherwise 402 again.
  *
  * Nothing is stored server-side: the contract is the ledger.
  */
@@ -74,7 +76,7 @@ function refFor(city: string, expires: number): Hex {
 async function invoice(city: string, expires = Math.floor(Date.now() / 1000) + INVOICE_TTL_S) {
   const to = await payee();
   return {
-    x402: "qoreguard-v1",
+    x402: "purser-v1",
     payee: to,
     amountUqor: PRICE_UQOR.toString(),
     amountWei: PRICE_WEI.toString(),
@@ -84,7 +86,7 @@ async function invoice(city: string, expires = Math.floor(Date.now() / 1000) + I
     contract: GUARD.address,
     chainId: NETWORK.evmChainId,
     howToPay:
-      "Pay `amountWei` to `payee` with this `ref` through the QoreGuard contract (pay), before `expires`; then repeat this request with &ref=<ref>&expires=<expires>.",
+      "Pay `amountWei` to `payee` with this `ref` through the Purser contract (pay), before `expires`; then repeat this request with &ref=<ref>&expires=<expires>&payer=<your owner 0x address>.",
   };
 }
 
@@ -158,16 +160,19 @@ export async function GET(req: Request): Promise<Response> {
     if (!sameRef(ref, refFor(city, expires))) {
       throw new HttpError(400, "BAD_REF", "This ref was not issued for this city and expiry.");
     }
-    if (!GUARD.address) throw new HttpError(503, "NOT_DEPLOYED", "The QoreGuard contract is not deployed yet.");
+    if (!GUARD.address) throw new HttpError(503, "NOT_DEPLOYED", "The Purser contract is not deployed yet.");
+    const payerRaw = url.searchParams.get("payer") ?? "";
+    if (!isAddress(payerRaw, { strict: false })) throw new HttpError(400, "BAD_PAYER", "Add &payer=<the 0x address of the account that paid> (refs are per payer).");
+    const owner = getAddress(payerRaw);
 
-    // 3. Paid on chain?
+    // 3. Paid on chain, by this payer?
     const to = await payee();
-    const [intentId, amount, owner] = (await publicClient.readContract({
+    const [intentId, amount] = (await publicClient.readContract({
       address: GUARD.address,
       abi: GUARD.abi,
       functionName: "paymentForRef",
-      args: [to, ref as Hex],
-    } as never)) as readonly [Hex, bigint, Address];
+      args: [to, owner, ref as Hex],
+    } as never)) as readonly [Hex, bigint];
     const paid = intentId.toLowerCase() !== ZERO && amount >= PRICE_WEI;
     const now = Math.floor(Date.now() / 1000);
 
