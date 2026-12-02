@@ -149,6 +149,13 @@ function parseInput(input: RelayInput) {
 }
 
 const ERRORS: Record<string, [number, string]> = {
+  CallerNotOwner: [403, "The signed transaction was not sent by the policy's owner."],
+  BadLabelLength: [422, `Every payee needs a label of 1 to ${LIMITS.maxLabelBytes} bytes.`],
+  PayeeIsGuard: [422, "A payee cannot be the QoreGuard contract itself."],
+  DuplicatePqcSignature: [422, "This transaction carries more than one ML-DSA-87 signature."],
+  UnsupportedKeyAlgorithm: [403, "The owner's registered key is not an ML-DSA-87 key."],
+  InvalidSignatureLength: [422, "This transaction does not carry a valid ML-DSA-87 signature."],
+  InvalidNativeChainId: [422, "The signed transaction is for another chain."],
   NotOwner: [403, "The signed transaction was not sent by the policy's owner."],
   OwnerMismatch: [403, "The signed transaction was not sent by the policy's owner."],
   WrongSigner: [403, "The signed transaction was not sent by the policy's owner."],

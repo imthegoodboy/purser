@@ -9,7 +9,15 @@ export const NETWORK = {
   faucet: "https://dashboard.qorechain.io/faucet",
 } as const;
 
-export type Network = { -readonly [K in keyof typeof NETWORK]: (typeof NETWORK)[K] };
+export interface Network {
+  chainId: string;
+  evmChainId: number;
+  rest: string;
+  rpc: string;
+  evmRpc: string;
+  explorer: string;
+  faucet: string;
+}
 
 /** Read endpoint overrides from the environment (Node only). */
 export function networkFromEnv(env: Record<string, string | undefined> = globalThis.process?.env ?? {}): Network {
@@ -30,5 +38,5 @@ export const PRECOMPILES = {
 export const txUrl = (hash: string) => `${NETWORK.explorer}/tx/${hash}`;
 export const addressUrl = (address: string) => `${NETWORK.explorer}/address/${address}`;
 
-/** Native fee: QoreChain's minimum gas price is far below this; it keeps txs moving. */
-export const GAS_PRICE_UQOR = 0.15;
+/** Native fee per gas: the chain's minimum is 0.1 uqor (feemarket min_gas_price); a small margin over it. */
+export const GAS_PRICE_UQOR = 0.12;

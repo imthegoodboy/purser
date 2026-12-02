@@ -1,5 +1,5 @@
 import { getAbiItem, getAddress, toFunctionSelector, type Address, type Hex } from "viem";
-import { QOREGUARD } from "../generated/qoreguard";
+import * as GENERATED from "../generated/qoreguard";
 
 /** QoreChain testnet (qorechain-diana). Every endpoint sends CORS `*`. */
 export const NETWORK = {
@@ -14,7 +14,9 @@ export const NETWORK = {
   bech32Prefix: "qor",
 } as const;
 
-const generated = QOREGUARD as typeof QOREGUARD & { paySelector?: Hex; postNoteSelector?: Hex; deploymentTx?: Hex };
+const generated = GENERATED.QOREGUARD;
+/** Selectors exported by the deploy script, if present (computed from the ABI otherwise). */
+const exported = GENERATED as unknown as { PAY_SELECTOR?: Hex; POSTNOTE_SELECTOR?: Hex };
 
 /** The QoreGuard contract, or `address: null` while it is not deployed. */
 export const GUARD = {
@@ -27,8 +29,8 @@ export type GuardAddress = Address;
 
 /** Selectors the chain's spending rule allows the agent key to call. */
 export const SELECTORS = {
-  pay: generated.paySelector ?? toFunctionSelector(getAbiItem({ abi: generated.abi, name: "pay" }) as never),
-  postNote: generated.postNoteSelector ?? toFunctionSelector(getAbiItem({ abi: generated.abi, name: "postNote" }) as never),
+  pay: exported.PAY_SELECTOR ?? toFunctionSelector(getAbiItem({ abi: generated.abi, name: "pay" }) as never),
+  postNote: exported.POSTNOTE_SELECTOR ?? toFunctionSelector(getAbiItem({ abi: generated.abi, name: "postNote" }) as never),
 } as const;
 
 export const PQC_PRECOMPILES = {

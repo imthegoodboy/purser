@@ -42,7 +42,7 @@ export function Mcp() {
           <h2 className="subheading">What the server holds</h2>
           <dl className="kv">
             <dt>Session key</dt>
-            <dd>An ed25519 key you link to your account. It can only call the QoreGuard contract, within the limits you set, until it expires.</dd>
+            <dd>An ed25519 key you link to your account. The only contract it may call is QoreGuard, and whatever it does stays within the limits you set until it expires.</dd>
             <dt>Agent identity</dt>
             <dd>
               A separate QoreChain account with its own ML-DSA-87 key. It signs every payment and note, and pays the network fees. It holds only a

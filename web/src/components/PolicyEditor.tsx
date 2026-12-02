@@ -77,6 +77,8 @@ export function PolicyEditor({
       else if (!party) errors.address = "Not a 0x or qor1 address.";
       else if (party.evm === ownerEvm) errors.address = "This is your own address.";
       else if (party.evm === agent) errors.address = "This is the agent itself.";
+      else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the QoreGuard contract itself.";
+      else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the QoreGuard contract itself.";
       else if (seen.has(party.evm)) errors.address = "This payee is listed twice.";
       if (party) seen.add(party.evm);
       const lb = byteLength(r.label.trim());

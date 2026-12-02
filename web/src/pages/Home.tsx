@@ -71,10 +71,10 @@ function Hero() {
           <span className="tag">checked on chain</span>
         </div>
         <ol className="flow">
-          <FlowItem icon={ICONS.key} title="Inside the session key’s limits" detail="QoreChain itself checks the per-payment cap, the daily cap, the expiry, and that the key may only call QoreGuard." />
+          <FlowItem icon={ICONS.key} title="Inside the session key’s limits" detail="QoreChain itself checks the per-payment cap, the daily cap and the expiry. The only contract the key may call is QoreGuard." />
           <FlowItem icon={ICONS.file} title="To a payee you approved" detail="The contract checks your payee list and each payee’s daily cap, signed by you with ML-DSA-87 in QoreX." />
           <FlowItem icon={ICONS.pen} title="Signed by your agent, post-quantum" detail="The contract verifies the agent’s ML-DSA-87 signature over the exact payment, with QoreChain’s pqcVerify precompile." />
-          <FlowItem icon={ICONS.shieldCheck} tone="ok" title="Paid, or refused with the reason" detail="Anything else is refused before a single uqor moves. You can revoke the agent at any time." />
+          <FlowItem icon={ICONS.shieldCheck} tone="ok" title="Paid, or refused with the reason" detail="A payment that breaks any rule is refused and nothing moves. You can revoke the agent at any time." />
         </ol>
       </div>
     </section>
@@ -142,8 +142,8 @@ const LOCKS: Array<[string, ReactNode, string, string, string]> = [
     "Lock 1, enforced by QoreChain",
     ICONS.key,
     "A session key with hard limits",
-    "Your agent gets an ed25519 session key linked to your account by x/abstractaccount. It can only call QoreGuard’s pay and postNote, within a per-payment cap, a daily cap and an expiry.",
-    "The chain refuses anything else, and you can revoke the key instantly.",
+    "Your agent gets an ed25519 session key linked to your account by x/abstractaccount. The only contract calls it may make are QoreGuard’s pay and postNote, and everything it does stays within a per-payment cap, a daily cap and an expiry.",
+    "Even a stolen key cannot go past those caps, and you can revoke it instantly.",
   ],
   [
     "Lock 2, signed by you",
@@ -157,7 +157,7 @@ const LOCKS: Array<[string, ReactNode, string, string, string]> = [
     ICONS.pen,
     "A post-quantum signature on every payment",
     "The agent’s own ML-DSA-87 key signs the exact payment: payee, amount, purpose, deadline. The contract verifies it with the pqcVerify precompile.",
-    "A forged classical session-key signature alone moves nothing.",
+    "So a QoreGuard payment needs the agent’s ML-DSA-87 signature and a payee you approved, not just the session key.",
   ],
 ];
 

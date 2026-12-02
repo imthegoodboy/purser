@@ -341,10 +341,10 @@ function LinkFlow({ owner }: { owner: string }) {
           <>
             <ul className="checks">
               <Check pass title={`Pay up to ${formatQor(perTxU!)} at a time`} detail={`and ${formatQor(dailyU!)} per UTC day in total, from your account`} />
-              <Check pass title="Only through the QoreGuard contract" detail="its pay and postNote functions, nothing else" />
-              <Check pass title="Only payees you sign for" detail="you choose them in the next step, each with a daily cap" />
+              <Check pass title="Call only the QoreGuard contract" detail="its pay and postNote functions; no other contract" />
+              <Check pass title="Pay through QoreGuard only payees you sign for" detail="you choose them in the next step, each with a daily cap" />
               <Check pass title={`Until ${formatDateTime(expiry)}`} detail={`${plural(hoursN, "hour")} from now, or until you revoke it`} />
-              <Check title="Never send QOR directly" detail="the key gets the evm permission only, no send" />
+              <Check note title="Plain transfers stay inside these caps" detail="the chain still lets a session key send value without calling a contract, bounded by the same caps and expiry" />
               <Check title="Never change its own limits" detail="only your QoreX signature can" />
             </ul>
             <div className="divider" />
@@ -393,11 +393,11 @@ function LinkFlow({ owner }: { owner: string }) {
   );
 }
 
-function Check({ title, detail, pass }: { title: string; detail: string; pass?: boolean }) {
+function Check({ title, detail, pass, note }: { title: string; detail: string; pass?: boolean; note?: boolean }) {
   return (
-    <li className={`check ${pass ? "pass" : "fail"}`}>
+    <li className={`check ${pass ? "pass" : note ? "note" : "fail"}`}>
       <span className="tick" aria-hidden>
-        {pass ? "✓" : "✕"}
+        {pass ? "✓" : note ? "i" : "✕"}
       </span>
       <div>
         <div className="check-title">{title}</div>

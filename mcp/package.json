@@ -1,0 +1,33 @@
+{
+  "name": "qoreguard-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QoreGuard MCP server and CLI: a post-quantum wallet an AI agent can use but cannot abuse (QoreChain testnet).",
+  "license": "MIT",
+  "bin": {
+    "qoreguard": "dist/qoreguard.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "demo": "tsx scripts/demo-agent.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@noble/curves": "^1.9.7",
+    "@qorechain/qoresign": "0.2.0",
+    "@qorechain/sdk": "0.14.0",
+    "@qoreguard/core": "workspace:*",
+    "viem": "^2.58.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

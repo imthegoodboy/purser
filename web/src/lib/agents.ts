@@ -105,7 +105,7 @@ function keyWarnings(key: SessionKey | undefined, rule: ChainRule | undefined): 
   } else if (GUARD.address) {
     const allowed = new Set([`${GUARD.address}/${SELECTORS.pay}`.toLowerCase(), `${GUARD.address}/${SELECTORS.postNote}`.toLowerCase()]);
     const calls = rule.allowedEvmCalls.map((c) => c.toLowerCase());
-    if (calls.length === 0) out.push("The spending rule does not restrict EVM calls: the key can send value to any address within the chain limits.");
+    if (calls.length === 0) out.push("The spending rule allows calls to any contract: this key is not restricted to QoreGuard (it is still bounded by the chain limits).");
     else if (calls.some((c) => !allowed.has(c))) out.push("The spending rule allows EVM calls other than QoreGuard’s pay and postNote.");
   }
   return out;
