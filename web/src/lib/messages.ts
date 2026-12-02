@@ -22,17 +22,21 @@ export interface OwnerMessage extends OwnerMemoTx {
   text: string;
 }
 
-const isSelfTransfer = (t: RestTx, owner: string) =>
+/**
+ * Relayed agent transactions also match message.sender=<owner> (the spend
+ * comes from the owner's account), so keep only transactions whose single
+ * message is a MsgSend the owner signed.
+ */
+const isOwnerTransfer = (t: RestTx, owner: string) =>
   t.tx.body.messages.length === 1 &&
   t.tx.body.messages[0]["@type"] === "/cosmos.bank.v1beta1.MsgSend" &&
-  t.tx.body.messages[0].from_address === owner &&
-  t.tx.body.messages[0].to_address === owner;
+  t.tx.body.messages[0].from_address === owner;
 
-/** The owner's recent self-transfers with a QoreGuard memo (messages and policy signatures), newest first. */
+/** The owner's recent QoreX-signed transfers with a QoreGuard memo (messages and policy signatures), newest first. */
 export async function ownerMemoTxs(owner: string, limit = 50): Promise<OwnerMemoTx[]> {
-  const { txs } = await searchTxs(`message.sender='${owner}' AND transfer.recipient='${owner}'`, limit);
+  const { txs } = await searchTxs(`message.sender='${owner}'`, limit);
   return txs
-    .filter((t) => isSelfTransfer(t, owner) && t.tx.body.memo.startsWith("qoreguard:"))
+    .filter((t) => isOwnerTransfer(t, owner) && t.tx.body.memo.startsWith("qoreguard:"))
     .map((t) => ({
       txHash: t.txhash.toUpperCase(),
       height: Number(t.height),
