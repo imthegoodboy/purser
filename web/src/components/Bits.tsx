@@ -55,22 +55,22 @@ export function Icon({ d, size = 20 }: { d: ReactNode; size?: number }) {
   );
 }
 
-/** The QoreGuard mark: a shield with a check on a blue tile. */
+/** The Purser mark: a P whose bowl holds a keyhole, on a blue tile. */
 export function Mark({ size = 28 }: { size?: number }) {
   return (
     <svg className="brand-mark" viewBox="0 0 32 32" width={size} height={size} aria-hidden>
       <rect width="32" height="32" rx="8" fill="var(--primary)" />
-      <path d="M16 6.2l7.6 2.9v5.9c0 4.8-3.2 8.5-7.6 9.8-4.4-1.3-7.6-5-7.6-9.8V9.1L16 6.2z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M12.6 15.6l2.4 2.4 4.5-4.7" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M11.5 25V7.5h6a5.75 5.75 0 0 1 0 11.5h-6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="17.4" cy="13.25" r="1.7" fill="#fff" />
     </svg>
   );
 }
 
 export function Brand({ to = "/" }: { to?: string }) {
   return (
-    <Link to={to} className="brand" aria-label="QoreGuard home">
+    <Link to={to} className="brand" aria-label="Purser home">
       <Mark />
-      QoreGuard
+      Purser
     </Link>
   );
 }
@@ -286,7 +286,7 @@ export function NotDeployed({ what }: { what: string }) {
   if (GUARD.address) return null;
   return (
     <Note tone="warn" role="status">
-      <strong>The QoreGuard contract is not deployed yet.</strong>
+      <strong>The Purser contract is not deployed yet.</strong>
       <span>
         {what} See <Link to="/mcp">the install guide</Link> to get your agent ready meanwhile.
       </span>

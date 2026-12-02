@@ -93,14 +93,14 @@ async function fromNativeTx(hash: string): Promise<Found | undefined> {
   const t = await fetchRestTx(hash).catch(() => undefined);
   if (!t) return undefined;
   const call = guardCallsIn(t)[0];
-  if (!call) throw new VerifyError("This QoreChain transaction does not call the QoreGuard contract.");
+  if (!call) throw new VerifyError("This QoreChain transaction does not call the Purser contract.");
   return fromCall(call.functionName, call.args, { nativeTx: t.txhash.toUpperCase(), time: new Date(t.timestamp), refusedReason: failureReason(t) });
 }
 
 async function fromEvmTx(hash: Hex): Promise<Found | undefined> {
   const tx = await publicClient.getTransaction({ hash }).catch(() => undefined);
   if (!tx) return undefined;
-  if (!tx.to || getAddress(tx.to) !== guardAddress()) throw new VerifyError("This EVM transaction does not call the QoreGuard contract.");
+  if (!tx.to || getAddress(tx.to) !== guardAddress()) throw new VerifyError("This EVM transaction does not call the Purser contract.");
   const { functionName, args } = decodeFunctionData({ abi: GUARD.abi, data: tx.input } as never) as { functionName: string; args: readonly unknown[] };
   const found = fromCall(functionName, args, { evmTx: hash });
   if (!found) throw new VerifyError(`This transaction calls ${functionName}, not a payment or a note.`);
@@ -196,14 +196,14 @@ export async function verifyInput(input: string): Promise<Verification> {
         ok: true,
         checks: [
           { key: "recorded", state: "pass", title: "Recorded by the contract", detail: "The contract marks this payment id as used." },
-          { key: "sig", state: "note", title: "Transaction not found", detail: "It is not among the latest QoreGuard transactions. Paste its QoreChain transaction hash (the console links it) to re-verify the agent’s signature." },
+          { key: "sig", state: "note", title: "Transaction not found", detail: "It is not among the latest Purser transactions. Paste its QoreChain transaction hash (the console links it) to re-verify the agent’s signature." },
         ],
       };
     }
   }
   if (!found) {
     const reason = [native, evm].find((x) => x instanceof VerifyError) as VerifyError | undefined;
-    throw new VerifyError(reason?.message ?? "No QoreGuard payment, note or transaction matches this value on QoreChain testnet.");
+    throw new VerifyError(reason?.message ?? "No Purser payment, note or transaction matches this value on QoreChain testnet.");
   }
   return runChecks(found);
 }

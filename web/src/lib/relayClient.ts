@@ -66,7 +66,7 @@ export async function relayPolicy(input: PolicyRelayInput, attempts = 4): Promis
       if (res.ok) return body as RelayResult;
       last = new RelayError(body.error ?? "HTTP", body.message ?? `The relayer answered HTTP ${res.status}.`, res.status);
     } catch {
-      last = new RelayError("NETWORK", "Cannot reach the QoreGuard relayer.", 0);
+      last = new RelayError("NETWORK", "Cannot reach the Purser relayer.", 0);
     }
     if (!last.transient) throw last;
     await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
@@ -86,6 +86,6 @@ export async function relayerHealth(): Promise<RelayerHealth> {
     const res = await fetch("/api/health");
     return (await res.json()) as RelayerHealth;
   } catch {
-    return { ok: false, message: "Cannot reach the QoreGuard relayer." };
+    return { ok: false, message: "Cannot reach the Purser relayer." };
   }
 }

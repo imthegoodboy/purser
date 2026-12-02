@@ -6,7 +6,7 @@ const DEFAULT_DESCRIPTION =
 /** Set the document title and meta description for a page. */
 export function usePageMeta(title: string, description = DEFAULT_DESCRIPTION) {
   useEffect(() => {
-    document.title = title === "QoreGuard" ? "QoreGuard: a wallet your AI agent can use but cannot abuse" : `${title} | QoreGuard`;
+    document.title = title === "Purser" ? "Purser: a post-quantum wallet for AI agents" : `${title} | Purser`;
     const set = (selector: string, attr: string, value: string) => {
       const el = document.querySelector<HTMLMetaElement>(selector);
       if (el) el.setAttribute(attr, value);

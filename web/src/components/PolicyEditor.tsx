@@ -89,7 +89,7 @@ export function PolicyEditor({
       else if (!party) errors.address = "Not a 0x or qor1 address.";
       else if (party.evm === ownerEvm) errors.address = "This is your own address.";
       else if (party.evm === agent) errors.address = "A payee cannot be the agent itself.";
-      else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the QoreGuard contract itself.";
+      else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the Purser contract itself.";
       else if (seen.has(party.evm)) errors.address = "This payee is listed twice.";
       if (party) seen.add(party.evm);
       const lb = byteLength(r.label.trim());
@@ -142,7 +142,7 @@ export function PolicyEditor({
       const [key, balance, health] = await Promise.all([pqcKeyStatus(ownerEvm), nativeBalance(owner), relayerHealth()]);
       if (!key.registered) throw new WalletError("UNKNOWN", "Your account has no ML-DSA-87 key registered yet. Finish QoreX’s post-quantum setup first.");
       if (balance < MIN_FEE_BALANCE) throw new WalletError("INSUFFICIENT_FUNDS", `Your wallet holds ${formatQor(balance)}; signing needs a little test QOR for the network fee.`);
-      if (!health.ok) throw new Error(`The QoreGuard relayer is unavailable right now (${health.message ?? "no answer"}). Nothing was signed.`);
+      if (!health.ok) throw new Error(`The Purser relayer is unavailable right now (${health.message ?? "no answer"}). Nothing was signed.`);
     } catch (err) {
       setRun({ phase: "failed", failedAt: "checking", error: errorText(err), code: err instanceof WalletError ? err.code : undefined });
       return;
@@ -355,7 +355,7 @@ export function PolicyEditor({
           {busy ? <span className="spinner" aria-hidden /> : <Icon d={ICONS.pen} size={16} />}
           {busy ? "Saving…" : "Sign policy in QoreX"}
         </button>
-        {!GUARD.address && <span className="small muted">Available once the QoreGuard contract is deployed.</span>}
+        {!GUARD.address && <span className="small muted">Available once the Purser contract is deployed.</span>}
       </div>
 
       {run.phase !== "idle" && (
@@ -383,7 +383,7 @@ export function PolicyEditor({
                   state: stepState(2),
                 },
                 {
-                  title: "Verified and stored by the QoreGuard contract",
+                  title: "Verified and stored by the Purser contract",
                   detail:
                     run.phase === "done" && run.result?.evmTx ? (
                       <a href={explorerTx(run.result.evmTx)} target="_blank" rel="noreferrer">

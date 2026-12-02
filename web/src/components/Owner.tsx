@@ -87,8 +87,8 @@ export function OwnerGate({ reason, title = "Connect your wallet" }: { reason: s
         </h2>
         <ConnectPrompt reason={reason} />
         <p className="xs muted">
-          QoreGuard works on QoreChain testnet ({NETWORK.nativeChainId}). Nothing about you leaves this browser except calls to QoreChain and, when you
-          save a policy, to the QoreGuard relayer.
+          Purser works on QoreChain testnet ({NETWORK.nativeChainId}). Nothing about you leaves this browser except calls to QoreChain and, when you
+          save a policy, to the Purser relayer.
         </p>
       </section>
       <section className="card card-pad stack">

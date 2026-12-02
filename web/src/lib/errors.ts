@@ -16,7 +16,7 @@ export const CONTRACT_ERRORS: Record<string, string> = {
   RefAlreadyPaid: "This invoice ref has already been paid.",
   PayeeIsAgent: "A payee cannot be the agent itself.",
   PayeeIsOwner: "A payee cannot be your own account.",
-  PayeeIsGuard: "A payee cannot be the QoreGuard contract.",
+  PayeeIsGuard: "A payee cannot be the Purser contract.",
   DuplicatePayee: "A payee is listed twice.",
   TooManyPayees: "A policy can list at most 16 payees.",
   ZeroDailyCap: "Every payee needs a daily cap above 0.",

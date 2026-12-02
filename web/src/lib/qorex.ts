@@ -135,7 +135,7 @@ export async function signAndBroadcast(messages: EncodedMessage[], memo: string,
   if (res.shield === "downgraded" || res.shield === "classical") {
     throw new WalletError(
       "NOT_SHIELDED",
-      "QoreX reported that this transaction went out without its post-quantum signature, so QoreGuard will not use it.",
+      "QoreX reported that this transaction went out without its post-quantum signature, so Purser will not use it.",
     );
   }
   return { txHash: res.txHash.replace(/^0x/i, "").toUpperCase(), shield: res.shield };

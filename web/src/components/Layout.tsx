@@ -87,7 +87,7 @@ function SiteFooter() {
         <div className="footer-grid">
           <div className="footer-about">
             <Brand />
-            <p>A wallet your AI agent can use but cannot abuse. Limits enforced by QoreChain, every instruction signed with ML-DSA-87.</p>
+            <p>A post-quantum wallet for AI agents. Your agent can pay, within limits QoreChain enforces, and every instruction is signed with ML-DSA-87.</p>
           </div>
           <div>
             <h2>Product</h2>
@@ -355,7 +355,7 @@ export function AppLayout() {
             </Link>
             <Link to="/" className="side-link">
               <Icon d={ICONS.home} size={18} />
-              QoreGuard website
+              Purser website
             </Link>
             <button className="btn secondary block" style={{ marginTop: 8 }} onClick={() => setMore(false)}>
               Close
