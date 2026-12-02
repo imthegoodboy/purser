@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 /// @notice Test double for a misbehaving precompile: answers every call with
-///         64 bytes (two words, the first one `true`). QoreGuard must not read
+///         64 bytes (two words, the first one `true`). Purser must not read
 ///         that as a valid signature.
 contract BadPrecompile {
     fallback() external {

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 /// @notice Measures what the precompile doubles cost per call, so the gas
-///         report can separate QoreGuard's own cost from the mocks' (the mock
+///         report can separate Purser's own cost from the mocks' (the mock
 ///         pqcKeyStatus reads a 2,592-byte key from 81 storage slots; the real
 ///         precompile has its own price, set by the chain).
 contract PrecompileGasProbe {

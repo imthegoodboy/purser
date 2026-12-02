@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/// @notice Test payee that calls back into QoreGuard while receiving a
+/// @notice Test payee that calls back into Purser while receiving a
 ///         payment (any calldata the test chooses: another `pay`, a
 ///         `postNote`, a `setPolicy`). It records what the reentrant call
 ///         returned and then accepts the payment, so the test can check that
