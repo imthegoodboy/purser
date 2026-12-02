@@ -8,6 +8,7 @@ import { AgentDetail } from "./pages/app/AgentDetail";
 import { Alerts } from "./pages/app/Alerts";
 import { Approvals } from "./pages/app/Approvals";
 import { Agents } from "./pages/app/Agents";
+import { Merchants } from "./pages/app/Merchants";
 import { Messages } from "./pages/app/Messages";
 import { Overview } from "./pages/app/Overview";
 import { Payments } from "./pages/app/Payments";
@@ -69,6 +70,8 @@ const router = createBrowserRouter([
       { path: "/mcp", element: <Mcp /> },
       { path: "/install", element: <Redirect to="/mcp" /> },
       { path: "/verify", element: <Redirect to="/app/verify" /> },
+      { path: "/merchants", element: <Redirect to="/app/merchants" /> },
+      { path: "/status", element: <Redirect to="/app/status" /> },
       { path: "*", element: <NotFound /> },
     ],
   },
@@ -83,6 +86,7 @@ const router = createBrowserRouter([
       { path: "/app/messages", element: <Messages /> },
       { path: "/app/alerts", element: <Alerts /> },
       { path: "/app/approvals", element: <Approvals /> },
+      { path: "/app/merchants", element: <Merchants /> },
       { path: "/app/payments/:intentId", element: <Receipt /> },
       { path: "/app/agent/:agent", element: <AgentDetail /> },
       { path: "/app/agents/:agent", element: <AgentDetail /> },
