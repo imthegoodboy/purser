@@ -8,7 +8,8 @@
     "build": "hardhat build",
     "test": "hardhat test",
     "window": "tsx --env-file=.env scripts/window.ts",
-    "deploy:testnet": "hardhat ignition deploy ignition/modules/Counter.ts --network qorechainTestnet",
+    "deploy:testnet": "hardhat run scripts/deploy.ts --network qorechainTestnet",
+    "abi": "tsx scripts/generated.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
