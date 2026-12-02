@@ -10,7 +10,7 @@ import { decodeTxRaw } from "@qorechain/qoresign";
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
 import { toEvm, toQor } from "./address.ts";
 import type { Network } from "./config.ts";
-import { QOREGUARD_ABI, Guard, type PayeeRule } from "./guard.ts";
+import { QOREGUARD_ABI, Guard, type PayeeRule, type PolicyTerms } from "./guard.ts";
 import { sendContractTx } from "./evm.ts";
 import { ChainRefusal, sendMsg, waitForTx } from "./native.ts";
 import { OWNER_MESSAGE_PREFIX, rawTx } from "./messages.ts";
@@ -24,10 +24,8 @@ export interface LinkLimits {
   hours: number;
 }
 
-export interface Selectors {
-  pay: Hex;
-  postNote: Hex;
-}
+/** Purser functions the session key may call (v2: only pay; notes and requests use the agent's own window). */
+export type Selectors = readonly Hex[];
 
 function checkLimits(perTxUqor: bigint, dailyUqor: bigint) {
   if (perTxUqor <= 0n || dailyUqor <= 0n) throw new Error("limits must be more than 0");
@@ -44,7 +42,7 @@ export function purserRule(perTxUqor: bigint, dailyUqor: bigint, guard: Address,
     perTxLimit: perTxUqor.toString(),
     dailyLimit: dailyUqor.toString(),
     allowedDenoms: ["uqor"],
-    allowedEvmCalls: [`${g}/${selectors.pay}`, `${g}/${selectors.postNote}`],
+    allowedEvmCalls: selectors.map((s) => `${g}/${s}`),
   };
 }
 
@@ -131,10 +129,22 @@ export function splitTxRaw(raw: Uint8Array): { body: Hex; authInfo: Hex; classic
   return { body: bytesToHex(t.bodyBytes), authInfo: bytesToHex(t.authInfoBytes), classicalSig: bytesToHex(sig) };
 }
 
+/** Relay deadline the dashboard and CLI put in every signed policy (the contract refuses it later). */
+export const RELAY_WINDOW_SECONDS = 30 * 60;
+
+/** The owner's signed self-transfer, fetched back from the chain and split for the contract. */
+async function signedProof(net: Network, owner: OwnerSigner, memo: string, what: string) {
+  const nativeTx = await sendOrThrow(owner, [sendMsg(owner.address, owner.address, 1n)], memo, what);
+  await waitForTx(net, nativeTx);
+  const raw = await rawTx(net, nativeTx);
+  if (!raw) throw new Error(`could not fetch the signed transaction ${nativeTx}`);
+  return { nativeTx, ...splitTxRaw(raw) };
+}
+
 /**
  * The owner signs the policy memo (hybrid, ML-DSA-87) as a 1 uqor
  * self-transfer; a relayer (any hybrid account with gas, e.g. the agent
- * identity) submits the signed transaction to `setPolicy`.
+ * identity inside its scoped EVM window) submits it to `setPolicy`.
  */
 export async function setPolicy(
   net: Network,
@@ -142,23 +152,34 @@ export async function setPolicy(
   relayer: UnifiedAccount,
   guardAddress: Address,
   agent: string,
-  validUntil: bigint,
+  terms: Omit<PolicyTerms, "relayBy"> & { relayBy?: bigint },
   payees: PayeeRule[],
 ) {
   const guard = new Guard(net, guardAddress);
   const agentEvm = toEvm(agent);
   const ownerEvm = toEvm(owner.address);
-  const memo = await guard.policyMemo(ownerEvm, agentEvm, validUntil, payees);
-  const nativeTx = await sendOrThrow(owner, [sendMsg(owner.address, owner.address, 1n)], memo, "policy signature");
-  await waitForTx(net, nativeTx);
-  const raw = await rawTx(net, nativeTx);
-  if (!raw) throw new Error(`could not fetch the signed transaction ${nativeTx}`);
-  const { body, authInfo, classicalSig } = splitTxRaw(raw);
+  const full: PolicyTerms = { ...terms, relayBy: terms.relayBy ?? BigInt(Math.floor(Date.now() / 1000) + RELAY_WINDOW_SECONDS) };
+  const memo = await guard.policyMemo(ownerEvm, agentEvm, full, payees);
+  const p = await signedProof(net, owner, memo, "policy signature");
   const evm = await sendContractTx(net, relayer, {
     address: guardAddress,
     abi: QOREGUARD_ABI,
     functionName: "setPolicy",
-    args: [ownerEvm, agentEvm, validUntil, payees, body, authInfo, classicalSig],
+    args: [ownerEvm, agentEvm, full, payees, p.body, p.authInfo, p.classicalSig],
   });
-  return { nativeTx, evmTx: evm.hash, gasUsed: evm.gasUsed };
+  return { nativeTx: p.nativeTx, evmTx: evm.hash, gasUsed: evm.gasUsed, terms: full };
+}
+
+/** The owner approves (or declines) an agent's approval request with an ML-DSA-87 signature. */
+export async function answerRequest(net: Network, owner: OwnerSigner, relayer: UnifiedAccount, guardAddress: Address, requestId: Hex, approve: boolean) {
+  const guard = new Guard(net, guardAddress);
+  const memo = approve ? await guard.approveMemo(requestId) : await guard.declineMemo(requestId);
+  const p = await signedProof(net, owner, memo, approve ? "approval" : "decline");
+  const evm = await sendContractTx(net, relayer, {
+    address: guardAddress,
+    abi: QOREGUARD_ABI,
+    functionName: approve ? "approve" : "decline",
+    args: [toEvm(owner.address), requestId, p.body, p.authInfo, p.classicalSig],
+  });
+  return { nativeTx: p.nativeTx, evmTx: evm.hash, gasUsed: evm.gasUsed };
 }
