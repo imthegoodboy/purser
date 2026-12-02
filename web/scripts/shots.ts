@@ -42,7 +42,8 @@ async function main() {
         if (ONLY && !ONLY.includes(name)) continue;
         const page = await ctx.newPage();
         const errors: string[] = [];
-        page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+        // /verify tries the input as a QoreChain tx, an EVM tx and an id: the misses log 404/500 resource errors.
+        page.on("console", (m) => m.type() === "error" && !(path.startsWith("/verify") && /Failed to load resource/.test(m.text())) && errors.push(m.text()));
         page.on("pageerror", (e) => errors.push(String(e)));
         await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
         if (waitText) await page.getByText(waitText).first().waitFor({ timeout: 20_000 }).catch(() => undefined);

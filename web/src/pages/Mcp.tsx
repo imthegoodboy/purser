@@ -109,22 +109,14 @@ export function Mcp() {
           <div className="card-head">
             <h2 className="card-title">Tools your agent gets</h2>
           </div>
-          <div className="table-wrap">
-            <table className="table">
-              <tbody>
-                {TOOLS.map(([name, text]) => (
-                  <tr key={name}>
-                    <td style={{ width: "1%", whiteSpace: "nowrap", paddingLeft: "clamp(18px, 3vw, 24px)" }}>
-                      <code>{name}</code>
-                    </td>
-                    <td className="muted" style={{ paddingRight: "clamp(18px, 3vw, 24px)" }}>
-                      {text}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="ruled">
+            {TOOLS.map(([name, text]) => (
+              <li key={name} className="stack-sm" style={{ padding: "12px clamp(18px, 3vw, 24px)", gap: 4 }}>
+                <code style={{ justifySelf: "start" }}>{name}</code>
+                <span className="small muted">{text}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="card stack">

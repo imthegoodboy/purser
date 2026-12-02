@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "build:api": "node scripts/build-api.mjs",
     "shots": "tsx scripts/shots.ts",
-    "ui-e2e": "tsx scripts/ui-e2e.ts"
+    "ui-e2e": "tsx scripts/ui-e2e.ts",
+    "verify-check": "tsx scripts/verify-check.ts"
   },
   "dependencies": {
     "@cosmjs/stargate": "^0.39.0",
