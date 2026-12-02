@@ -19,7 +19,10 @@ import { txUrl, type Network } from "./config.ts";
 import { hybridVerified, type TxEvent } from "./native.ts";
 import { getJson } from "./rest.ts";
 
-export const OWNER_MESSAGE_PREFIX = "qoreguard:msg:";
+export const OWNER_MESSAGE_PREFIX = "purser:msg:";
+/** Memo prefixes read as owner instructions (QoreGuard v1 used the second). */
+export const OWNER_MESSAGE_PREFIXES = ["purser:msg:", "qoreguard:msg:"] as const;
+const ownerPrefix = (memo: string) => OWNER_MESSAGE_PREFIXES.find((p) => memo.startsWith(p));
 
 export interface OwnerMessage {
   text: string;
@@ -47,7 +50,7 @@ export async function ownerMessages(net: Network, owner: string, limit = 10): Pr
     // tx that merely touches the owner's account must never count.
     return (
       t.code === 0 &&
-      memo.startsWith(OWNER_MESSAGE_PREFIX) &&
+      !!ownerPrefix(memo) &&
       msgs.length === 1 &&
       msgs[0]["@type"] === "/cosmos.bank.v1beta1.MsgSend" &&
       msgs[0].from_address === addr
@@ -76,7 +79,7 @@ export async function ownerMessages(net: Network, owner: string, limit = 10): Pr
       locallyVerified = false;
     }
     out.push({
-      text: (t.tx.body.memo as string).slice(OWNER_MESSAGE_PREFIX.length),
+      text: (t.tx.body.memo as string).slice(ownerPrefix(t.tx.body.memo)!.length),
       txHash: t.txhash,
       height: Number(t.height),
       time: t.timestamp,
@@ -113,14 +116,14 @@ export async function registeredPqKey(net: Pick<Network, "rest">, address: strin
 
 /** Sign any text with the agent identity (secp256k1 + ML-DSA-87, QoreSign format). */
 /**
- * QoreGuard's own protocol messages ("qoreguard:pay:v1:0x…", "qoreguard:note:v1:0x…")
+ * Purser's own protocol messages ("purser:pay:v1:0x…", "purser:note:v1:0x…")
  * use the same QoreSign bytes as free text, so free-text signing must never produce
  * one: a tricked agent would otherwise hand out a valid payment or note signature.
  */
-export const RESERVED_TEXT = /^\s*qoreguard:/i;
+export const RESERVED_TEXT = /^\s*(purser|qoreguard):/i;
 
 export function signText(net: Pick<Network, "chainId">, identity: UnifiedAccount, text: string): MessageSignature {
-  if (RESERVED_TEXT.test(text)) throw new Error("refusing to sign text that starts with \"qoreguard:\": those are payment and note authorisations; use pay or send_note");
+  if (RESERVED_TEXT.test(text)) throw new Error("refusing to sign text that starts with \"purser:\": those are payment and note authorisations; use pay or send_note");
   const classicalKey = classicalKeyFromPrivate(hexToBytes(identity.privateKey.startsWith("0x") ? (identity.privateKey as `0x${string}`) : (`0x${identity.privateKey}` as `0x${string}`)), "eth_secp256k1");
   return signMessage({ chainId: net.chainId, signer: identity.cosmos, data: text, classicalKey, pqKey: identity.pqc });
 }

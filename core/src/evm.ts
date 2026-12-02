@@ -1,7 +1,7 @@
 /**
  * Sending EVM transactions from a hybrid account (Node). A QoreChain account
  * with an ML-DSA-87 key may send secp256k1-signed EVM transactions only inside
- * an EVM window it opened with a hybrid-signed native message. QoreGuard opens
+ * an EVM window it opened with a hybrid-signed native message. Purser opens
  * windows scoped to its own contract, small and short.
  */
 import { evmWindowCost, evmWindowStatus } from "@qorechain/evm";

@@ -11,7 +11,7 @@ import {
   formatQor,
   makeLinkCode,
   parseLinkCode,
-  qoreguardRule,
+  purserRule,
   sameAddress,
   splitTxRaw,
   toEvm,
@@ -62,7 +62,9 @@ test("a link code round-trips and carries a possession proof bound to the owner"
   const keys = { sessionKey: Uint8Array.from(randomBytes(32)), identity };
   const owner = "qor1h5d6nx4gkqjg99mmsw7urlgq02aec3552x5894";
   const code = makeLinkCode(NETWORK, keys, owner, "unit test agent");
-  assert.match(code, /^qg1:[A-Za-z0-9_-]+$/);
+  assert.match(code, /^pr1:[A-Za-z0-9_-]+$/);
+  // QoreGuard-era codes still parse.
+  assert.equal(parseLinkCode("qg1:" + code.slice(4)).agent, identity.cosmos);
   const parsed = parseLinkCode(code);
   assert.equal(parsed.owner, owner);
   assert.equal(parsed.agent, identity.cosmos);
@@ -75,20 +77,20 @@ test("a link code round-trips and carries a possession proof bound to the owner"
   assert.throws(() => parseLinkCode(code.slice(0, 40)), /damaged/);
 });
 
-test("QoreGuard's spending rule allows only pay and postNote on the contract", () => {
+test("Purser's spending rule allows only pay and postNote on the contract", () => {
   const guard = "0xA279D4c67483cc04497E9A88834c9AF7614f91D5";
-  const r = qoreguardRule(1_000_000n, 5_000_000n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR });
+  const r = purserRule(1_000_000n, 5_000_000n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR });
   assert.deepEqual(r.allowedEvmCalls, [`${guard.toLowerCase()}/${PAY_SELECTOR}`, `${guard.toLowerCase()}/${POSTNOTE_SELECTOR}`]);
   assert.deepEqual(r.allowedDenoms, ["uqor"]);
   assert.equal(r.enabled, true);
-  assert.throws(() => qoreguardRule(0n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }));
-  assert.throws(() => qoreguardRule(2n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }), /per-payment/);
+  assert.throws(() => purserRule(0n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }));
+  assert.throws(() => purserRule(2n, 1n, guard, { pay: PAY_SELECTOR, postNote: POSTNOTE_SELECTOR }), /per-payment/);
 });
 
 test("contract errors decode into plain words", () => {
   const payee = "0x0decdA590de1005b417970057386Cde36383D78E";
   const capped = encodeErrorResult({ abi: QOREGUARD_ABI, errorName: "DailyCapExceeded", args: [payee, 50_000_000_000_000_000n, 600_000_000_000_000_000n, 500_000_000_000_000_000n] } as any);
-  assert.equal(decodeRevert(capped), `the QoreGuard contract refused it: ${payee} has 0.45 QOR left of its 0.5 QOR daily limit today (asked 0.6 QOR)`);
+  assert.equal(decodeRevert(capped), `the Purser contract refused it: ${payee} has 0.45 QOR left of its 0.5 QOR daily limit today (asked 0.6 QOR)`);
   const owner = "0xbD1Ba99aa8B02482977b83BDc1Fd007aBb9c4694";
   const notAllowed = encodeErrorResult({ abi: QOREGUARD_ABI, errorName: "PayeeNotAllowed", args: [owner, owner, payee] } as any);
   assert.match(decodeRevert(notAllowed)!, /is not on the owner's payee list/);
@@ -100,10 +102,10 @@ test("splitTxRaw refuses bytes that are not a transaction", () => {
   assert.throws(() => splitTxRaw(new Uint8Array([1, 2, 3])));
 });
 
-test("free-text signing refuses QoreGuard protocol messages", async () => {
+test("free-text signing refuses Purser protocol messages", async () => {
   const { signText } = await import("../src/index.ts");
   const identity = await deriveUnifiedAccount(generateMnemonic(), 0);
-  for (const t of ["qoreguard:pay:v1:0x" + "ab".repeat(32), "  QoreGuard:note:v1:0x00", "qoreguard:anything"]) assert.throws(() => signText(NETWORK, identity, t), /refusing to sign/, t);
+  for (const t of ["purser:pay:v1:0x" + "ab".repeat(32), "  Purser:note:v1:0x00", "purser:anything"]) assert.throws(() => signText(NETWORK, identity, t), /refusing to sign/, t);
   const sig = signText(NETWORK, identity, "I am the agent of qor1h5d6…");
   assert.equal(sig.signatureType, "ml-dsa-87-hybrid");
 });

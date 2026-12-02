@@ -1,4 +1,4 @@
-/** Reads of the QoreGuard contract (browser and Node). */
+/** Reads of the Purser contract (browser and Node). */
 import { createPublicClient, defineChain, http, type Address, type Hex, type PublicClient } from "viem";
 import { QOREGUARD_ABI } from "./abi.ts";
 import type { Network } from "./config.ts";

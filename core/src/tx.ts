@@ -1,6 +1,6 @@
 /**
  * Explain a transaction: was it signed post-quantum, did the chain accept it,
- * and, for a QoreGuard payment or note, does the agent's ML-DSA-87 signature
+ * and, for a Purser payment or note, does the agent's ML-DSA-87 signature
  * verify against the key registered on chain.
  */
 import { fromBase64, messagePqSignBytes, pqVerify } from "@qorechain/qoresign";
@@ -13,7 +13,7 @@ import { getJson } from "./rest.ts";
 import { formatQor, weiToUqor } from "./units.ts";
 import { toQor } from "./address.ts";
 
-export interface QoreGuardCall {
+export interface PurserCall {
   kind: "pay" | "note";
   owner: Address;
   agent: Address;
@@ -41,7 +41,7 @@ export interface TxReport {
   pqcVerified: boolean;
   /** For agent executions: success or the chain's refusal reason. */
   executions: { success: boolean; reason?: string }[];
-  qoreguard?: QoreGuardCall;
+  purser?: PurserCall;
   explorer: string;
 }
 
@@ -73,12 +73,12 @@ export async function checkTransaction(net: Network, hash: string, guardAddress?
 
   const exec = msgs.find((m) => /MsgExecuteEVM$/.test(m["@type"]));
   if (exec && guardAddress && String(exec.to ?? "").toLowerCase() === guardAddress.toLowerCase() && exec.data) {
-    report.qoreguard = await explainGuardCall(net, guardAddress, bytesToHex(fromBase64(exec.data)));
+    report.purser = await explainGuardCall(net, guardAddress, bytesToHex(fromBase64(exec.data)));
   }
   return report;
 }
 
-export async function explainGuardCall(net: Network, guardAddress: Address, data: Hex): Promise<QoreGuardCall | undefined> {
+export async function explainGuardCall(net: Network, guardAddress: Address, data: Hex): Promise<PurserCall | undefined> {
   let decoded;
   try {
     decoded = decodeFunctionData({ abi: QOREGUARD_ABI, data });

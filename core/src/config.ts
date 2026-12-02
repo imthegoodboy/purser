@@ -1,4 +1,4 @@
-/** QoreChain testnet (qorechain-diana). QoreGuard runs on testnet only. */
+/** QoreChain testnet (qorechain-diana). Purser runs on testnet only. */
 export const NETWORK = {
   chainId: "qorechain-diana",
   evmChainId: 9800,

@@ -1,8 +1,8 @@
 /**
  * Everything the owner's session keys did, read from the chain, with each
- * execution classified: through QoreGuard (payee list + agent ML-DSA-87
+ * execution classified: through Purser (payee list + agent ML-DSA-87
  * signature) or not. A session key can make plain transfers within the chain's
- * caps without QoreGuard, so the owner should see every one of them.
+ * caps without Purser, so the owner should see every one of them.
  */
 import { bytesToHex } from "viem";
 import { fromBase64 } from "@qorechain/qoresign";
@@ -18,7 +18,7 @@ export interface SessionExecution {
   pubkey: string;
   to: string;
   amountUqor: bigint;
-  /** A call to QoreGuard (pay / postNote). */
+  /** A call to Purser (pay / postNote). */
   guarded: boolean;
   success: boolean;
   reason?: string;

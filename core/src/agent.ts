@@ -1,5 +1,5 @@
 /**
- * The agent side of QoreGuard: what the MCP server does with its two keys.
+ * The agent side of Purser: what the MCP server does with its two keys.
  *   session key  ed25519, linked to the owner's account by x/abstractaccount
  *   identity     hybrid account (ML-DSA-87 registered): relays, pays gas, signs intents
  */
@@ -32,7 +32,7 @@ export interface AgentKeys {
   identity: UnifiedAccount;
 }
 
-export const RULE_ID = "qoreguard";
+export const RULE_ID = "purser";
 export const MAX_PURPOSE_BYTES = 140;
 export const MAX_NOTE_BYTES = 280;
 /** EVM gas for `pay`/`postNote`: two precompile calls (~320k) plus storage. */
@@ -85,15 +85,15 @@ export function makeLinkCode(net: Pick<Network, "chainId">, keys: AgentKeys, own
     proof: bytesToHex(proof.possessionProof).slice(2),
     label: label.slice(0, 64),
   };
-  return "qg1:" + b64url.encode(JSON.stringify(code));
+  return "pr1:" + b64url.encode(JSON.stringify(code));
 }
 
 export function parseLinkCode(code: string): LinkCode {
   const s = code.trim();
-  if (!s.startsWith("qg1:")) throw new Error("not a QoreGuard link code (it starts with qg1:)");
+  if (!/^(pr1|qg1):/.test(s)) throw new Error("not a Purser link code (it starts with pr1:)");
   let v: LinkCode;
   try {
-    v = JSON.parse(b64url.decode(s.slice(4)));
+    v = JSON.parse(b64url.decode(s.slice(s.indexOf(":") + 1)));
   } catch {
     throw new Error("the link code is damaged: copy it again");
   }
@@ -125,18 +125,18 @@ export interface GuardStatus {
     expired: boolean;
     payees: { address: Address; label: string; dailyCapUqor: bigint; spentTodayUqor: bigint; leftTodayUqor: bigint }[];
   } | null;
-  /** Paid through QoreGuard from this owner today (UTC), across all agents. */
+  /** Paid through Purser from this owner today (UTC), across all agents. */
   spentTodayUqor: bigint;
-  /** Paid through QoreGuard today (UTC) by this agent. */
+  /** Paid through Purser today (UTC) by this agent. */
   agentSpentTodayUqor: bigint;
-  /** Successful session-key spends from the owner's account that did NOT go through QoreGuard (recent history). */
+  /** Successful session-key spends from the owner's account that did NOT go through Purser (recent history). */
   unguarded: { count: number; totalUqor: bigint; latest?: { txHash: string; to: string; amountUqor: bigint; time: string } };
   problems: string[];
   /** Things the owner should know that do not stop the agent. */
   alerts: string[];
 }
 
-export class QoreGuardAgent {
+export class PurserAgent {
   readonly guard: Guard;
   readonly ownerQor: string;
   readonly ownerEvm: Address;
@@ -174,7 +174,7 @@ export class QoreGuardAgent {
       this.guard.recentPayments(this.ownerEvm, 0, 50).catch(() => []),
       sessionExecutions(this.net, this.ownerQor, this.guard.address, 50).catch(() => []),
     ]);
-    // Spends outside QoreGuard by keys that can still act (linked, not revoked, not expired).
+    // Spends outside Purser by keys that can still act (linked, not revoked, not expired).
     const liveKeys = new Set(auths.filter((a) => !a.revoked && Number(a.expiryUnix) > now).map((a) => a.pubkeyHex.toLowerCase()));
     const outside = execs.filter((e) => !e.guarded && e.success && e.amountUqor > 0n && liveKeys.has(e.pubkey.toLowerCase()));
 
@@ -204,18 +204,18 @@ export class QoreGuardAgent {
 
     const problems: string[] = [];
     const alertsEarly: string[] = [];
-    if (state === "not-linked") problems.push("The owner has not linked this agent yet: give them the link code (qoreguard link-code).");
+    if (state === "not-linked") problems.push("The owner has not linked this agent yet: give them the link code (purser link-code).");
     if (state === "revoked") problems.push("The owner revoked this agent. It can no longer spend.");
     if (state === "expired") problems.push("The agent's session key expired. Ask the owner to link it again.");
-    if (me && !me.permissions.includes("evm") && !me.permissions.includes("all")) problems.push('The session key lacks the "evm" permission QoreGuard uses.');
+    if (me && !me.permissions.includes("evm") && !me.permissions.includes("all")) problems.push('The session key lacks the "evm" permission Purser uses.');
     if (!rule) problems.push("The owner's account has no enabled spending rule.");
     if (!policyView) problems.push("The owner has not set a payee policy for this agent yet.");
     else if (policyView.expired) problems.push("The owner's payee policy for this agent has expired.");
     else if (!policyView.payees.length) problems.push("The owner's policy allows no payees (the agent is frozen).");
-    if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (qoreguard register).");
+    if (!pqc?.registered) problems.push("The agent identity has no ML-DSA-87 key registered yet (purser register).");
     const alerts: string[] = [...alertsEarly];
     if (outside.length)
-      alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
+      alerts.push(`${outside.length} recent transfer(s) by a still-active session key did not go through Purser (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}). If the owner did not expect them, they should revoke the key.`);
     const perAction = BigInt(Math.ceil(ENVELOPE_GAS * GAS_PRICE_UQOR));
     if (gasBal < perAction) problems.push(`The agent identity has only ${formatQor(gasBal)} for fees, less than one action (~${formatQor(perAction)}); send it some testnet QOR.`);
     else if (gasBal < perAction * 5n) alertsEarly.push(`Fees are running low: about ${gasBal / perAction} actions left (${formatQor(gasBal)}).`);
@@ -259,7 +259,7 @@ export class QoreGuardAgent {
   private lastNonce: bigint | null = null;
 
   /**
-   * Execute a call on QoreGuard from the owner's account through the session key.
+   * Execute a call on Purser from the owner's account through the session key.
    * `confirm` asks the contract whether the action took effect (intentUsed /
    * noteUsed): after a timeout or an unreadable result, that is the truth.
    */
@@ -324,11 +324,11 @@ export class QoreGuardAgent {
         // run names the contract's rule (state has not changed: it reverted).
         reason = await this.simulate(data, valueWei).then(
           () => reason,
-          (e: Error) => e.message.replace(/^QoreGuard contract would refuse it: /, ""),
+          (e: Error) => e.message.replace(/^Purser contract would refuse it: /, ""),
         );
       }
       const why = reason ?? x.vmError ?? "execution failed";
-      throw new ChainRefusal(/^the QoreGuard/i.test(why) ? why.replace(/^t/, "T") : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
+      throw new ChainRefusal(/^the Purser/i.test(why) ? why.replace(/^t/, "T") : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
     }
     return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: x.gasUsed ?? 0n };
   }
@@ -338,7 +338,7 @@ export class QoreGuardAgent {
       await publicClient(this.net).call({ account: this.ownerEvm, to: this.guard.address, data, value: valueWei, gas: BigInt(EXEC_GAS) });
     } catch (e) {
       const why = decodeRevert((e as any)?.data ?? (e as any)?.cause?.data) ?? (e as Error).message.split("\n")[0];
-      throw new ChainRefusal(/^the QoreGuard/i.test(why) ? why.replace(/^t/, "T") : `QoreGuard contract would refuse it: ${why}`);
+      throw new ChainRefusal(/^the Purser/i.test(why) ? why.replace(/^t/, "T") : `Purser contract would refuse it: ${why}`);
     }
   }
 
@@ -353,7 +353,7 @@ export class QoreGuardAgent {
     if (!input.skipChecks) {
       const st = await this.status();
       const blocking = st.problems.filter((p) => !p.startsWith("The agent identity has only"));
-      if (st.session.state !== "active" || !st.policy || st.policy.expired) throw new ChainRefusal(blocking.join(" ") || "QoreGuard is not ready to pay.");
+      if (st.session.state !== "active" || !st.policy || st.policy.expired) throw new ChainRefusal(blocking.join(" ") || "Purser is not ready to pay.");
       if (st.chainRule && st.chainRule.perTxUqor > 0n && input.amountUqor > st.chainRule.perTxUqor)
         throw new ChainRefusal(`${formatQor(input.amountUqor)} is above the owner's per-payment limit of ${formatQor(st.chainRule.perTxUqor)} (enforced by QoreChain).`);
       const p = st.policy.payees.find((x) => x.address === payee);
@@ -376,7 +376,7 @@ export class QoreGuardAgent {
     const agentSig = this.signQoreSign(message);
     const data = encodeFunctionData({ abi: QOREGUARD_ABI, functionName: "pay", args: [intent, agentSig] });
     if (!input.skipChecks) await this.simulate(data, intent.amount);
-    const r = await this.execute(data, intent.amount, `qoreguard pay ${formatQor(input.amountUqor)}`, () => this.guard.intentUsed(intentId));
+    const r = await this.execute(data, intent.amount, `purser pay ${formatQor(input.amountUqor)}`, () => this.guard.intentUsed(intentId));
     return {
       ...r,
       intentId,
@@ -398,7 +398,7 @@ export class QoreGuardAgent {
     const agentSig = this.signQoreSign(message);
     const data = encodeFunctionData({ abi: QOREGUARD_ABI, functionName: "postNote", args: [note, agentSig] });
     await this.simulate(data, 0n);
-    const r = await this.execute(data, 0n, "qoreguard note", () => this.guard.noteUsed(noteId));
+    const r = await this.execute(data, 0n, "purser note", () => this.guard.noteUsed(noteId));
     return { ...r, noteId, signedMessage: message, explorer: txUrl(r.txHash) };
   }
 }
@@ -418,37 +418,37 @@ function weiToUqorFloor(wei: bigint): bigint {
 
 const q = (wei: unknown) => formatQor(weiToUqorFloor(BigInt(wei as bigint)));
 
-/** QoreGuard's custom errors in plain words. */
+/** Purser's custom errors in plain words. */
 function explainGuardError(name: string, a: readonly unknown[]): string {
   switch (name) {
     case "DailyCapExceeded":
-      return `the QoreGuard contract refused it: ${a[0]} has ${q(BigInt(a[3] as bigint) > BigInt(a[1] as bigint) ? BigInt(a[3] as bigint) - BigInt(a[1] as bigint) : 0n)} left of its ${q(a[3])} daily limit today (asked ${q(a[2])})`;
+      return `the Purser contract refused it: ${a[0]} has ${q(BigInt(a[3] as bigint) > BigInt(a[1] as bigint) ? BigInt(a[3] as bigint) - BigInt(a[1] as bigint) : 0n)} left of its ${q(a[3])} daily limit today (asked ${q(a[2])})`;
     case "PayeeNotAllowed":
-      return `the QoreGuard contract refused it: ${a[2]} is not on the owner's payee list`;
+      return `the Purser contract refused it: ${a[2]} is not on the owner's payee list`;
     case "NoPolicy":
-      return "the QoreGuard contract refused it: the owner has not set a payee policy for this agent";
+      return "the Purser contract refused it: the owner has not set a payee policy for this agent";
     case "PolicyExpired":
-      return `the QoreGuard contract refused it: the owner's payee policy expired at ${new Date(Number(a[2]) * 1000).toISOString()}`;
+      return `the Purser contract refused it: the owner's payee policy expired at ${new Date(Number(a[2]) * 1000).toISOString()}`;
     case "IntentExpired":
-      return "the QoreGuard contract refused it: the signed payment intent expired";
+      return "the Purser contract refused it: the signed payment intent expired";
     case "IntentAlreadyUsed":
-      return "the QoreGuard contract refused it: this exact payment was already made";
+      return "the Purser contract refused it: this exact payment was already made";
     case "RefAlreadyPaid":
-      return `the QoreGuard contract refused it: invoice ${a[1]} was already paid`;
+      return `the Purser contract refused it: invoice ${a[1]} was already paid`;
     case "InvalidPqcSignature":
-      return `the QoreGuard contract refused it: the ML-DSA-87 signature of ${a[0]} did not verify`;
+      return `the Purser contract refused it: the ML-DSA-87 signature of ${a[0]} did not verify`;
     case "PqcKeyNotRegistered":
-      return `the QoreGuard contract refused it: ${a[0]} has no ML-DSA-87 key registered on chain`;
+      return `the Purser contract refused it: ${a[0]} has no ML-DSA-87 key registered on chain`;
     case "CallerNotOwner":
-      return "the QoreGuard contract refused it: the intent names another owner";
+      return "the Purser contract refused it: the intent names another owner";
     case "TransferFailed":
-      return `the QoreGuard contract refused it: the payee ${a[0]} did not accept the transfer`;
+      return `the Purser contract refused it: the payee ${a[0]} did not accept the transfer`;
     default:
-      return `the QoreGuard contract refused it: ${name}(${a.map((x) => (typeof x === "bigint" ? x.toString() : String(x))).join(", ")})`;
+      return `the Purser contract refused it: ${name}(${a.map((x) => (typeof x === "bigint" ? x.toString() : String(x))).join(", ")})`;
   }
 }
 
-/** Decode revert data from QoreGuard into a readable error, when possible. */
+/** Decode revert data from Purser into a readable error, when possible. */
 export function decodeRevert(data: unknown): string | undefined {
   const hex = data instanceof Uint8Array ? bytesToHex(data) : typeof data === "string" ? data : undefined;
   if (!hex || hex === "0x" || !isHex(hex)) return undefined;

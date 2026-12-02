@@ -34,8 +34,8 @@ function checkLimits(perTxUqor: bigint, dailyUqor: bigint) {
   if (perTxUqor > dailyUqor) throw new Error("the per-payment limit cannot exceed the daily limit");
 }
 
-/** QoreGuard's spending rule: value caps, uqor only, contract calls only to pay/postNote. */
-export function qoreguardRule(perTxUqor: bigint, dailyUqor: bigint, guard: Address, selectors: Selectors) {
+/** Purser's spending rule: value caps, uqor only, contract calls only to pay/postNote. */
+export function purserRule(perTxUqor: bigint, dailyUqor: bigint, guard: Address, selectors: Selectors) {
   checkLimits(perTxUqor, dailyUqor);
   const g = guard.toLowerCase();
   return {
@@ -49,17 +49,17 @@ export function qoreguardRule(perTxUqor: bigint, dailyUqor: bigint, guard: Addre
 }
 
 /**
- * The account's rules with QoreGuard's first. MsgUpdateSpendingRules replaces
+ * The account's rules with Purser's first. MsgUpdateSpendingRules replaces
  * the whole set and the chain applies the first enabled rule, so other rules
  * are kept, after ours.
  */
-async function rulesWithOurs(net: Network, owner: string, ours: ReturnType<typeof qoreguardRule>) {
+async function rulesWithOurs(net: Network, owner: string, ours: ReturnType<typeof purserRule>) {
   // A transient REST error must not read as "no rules": the update replaces the
   // whole set, so it would delete the owner's other rules. Only 404 means none.
   const body = await getJson(net, `/qorechain/abstractaccount/v1/accounts/${owner}/spending_rules`, { retries: 3 });
   const current = body ? parseSpendingRules(body) : null;
   const others = (current?.rules ?? [])
-    .filter((r) => r.id !== RULE_ID)
+    .filter((r) => r.id !== RULE_ID && r.id !== "qoreguard")
     .map((r) => ({
       id: r.id,
       enabled: r.enabled,
@@ -75,7 +75,7 @@ async function rulesWithOurs(net: Network, owner: string, ours: ReturnType<typeo
 /** The messages that link an agent's session key (any signer: QoreX or SDK). */
 export async function linkMessages(net: Network, code: LinkCode, limits: LinkLimits, guard: Address, selectors: Selectors): Promise<EncodeObject[]> {
   if (!(limits.hours > 0 && limits.hours <= 720)) throw new Error("expiry must be 1 to 720 hours");
-  const rules = await rulesWithOurs(net, code.owner, qoreguardRule(limits.perTxUqor, limits.dailyUqor, guard, selectors));
+  const rules = await rulesWithOurs(net, code.owner, purserRule(limits.perTxUqor, limits.dailyUqor, guard, selectors));
   return linkAuthenticatorMsgs({
     owner: code.owner,
     chainId: net.chainId,
@@ -84,8 +84,8 @@ export async function linkMessages(net: Network, code: LinkCode, limits: LinkLim
     possessionProof: hexToBytes(`0x${code.proof}`),
     permissions: ["evm"],
     expiryUnix: Math.floor(Date.now() / 1000) + Math.round(limits.hours * 3600),
-    // "qg:0x<agent> <name>": lets the dashboard tie the session key to its agent identity.
-    label: `qg:${code.agentEvm} ${code.label || "QoreGuard agent"}`.slice(0, 64),
+    // "purser:0x<agent> <name>": lets the dashboard tie the session key to its agent identity.
+    label: `purser:${code.agentEvm} ${code.label || "Purser agent"}`.slice(0, 64),
     spendingRules: rules as any,
   }) as EncodeObject[];
 }
@@ -98,22 +98,22 @@ async function sendOrThrow(owner: OwnerSigner, messages: readonly EncodeObject[]
 
 export async function linkAgent(net: Network, owner: OwnerSigner, code: LinkCode, limits: LinkLimits, guard: Address, selectors: Selectors) {
   if (toQor(code.owner) !== owner.address) throw new Error(`this link code was made for ${code.owner}, not ${owner.address}`);
-  return sendOrThrow(owner, await linkMessages(net, code, limits, guard, selectors), "qoreguard: link agent", "link");
+  return sendOrThrow(owner, await linkMessages(net, code, limits, guard, selectors), "purser: link agent", "link");
 }
 
 /** Change the chain caps for every agent key on the account, without relinking. */
 export async function updateLimits(net: Network, owner: OwnerSigner, perTxUqor: bigint, dailyUqor: bigint, guard: Address, selectors: Selectors) {
-  const rules = await rulesWithOurs(net, owner.address, qoreguardRule(perTxUqor, dailyUqor, guard, selectors));
+  const rules = await rulesWithOurs(net, owner.address, purserRule(perTxUqor, dailyUqor, guard, selectors));
   const msg: EncodeObject = {
     typeUrl: "/qorechain.abstractaccount.v1.MsgUpdateSpendingRules",
     value: { owner: owner.address, accountAddress: owner.address, rules },
   };
-  return sendOrThrow(owner, [msg], "qoreguard: update limits", "limit update");
+  return sendOrThrow(owner, [msg], "purser: update limits", "limit update");
 }
 
 export async function revokeAgent(net: Network, owner: OwnerSigner, sessionPubkeyHex: string) {
   const pubkey = hexToBytes(`0x${sessionPubkeyHex.replace(/^0x/, "")}`);
-  return sendOrThrow(owner, [revokeAuthenticatorMsg({ owner: owner.address, scheme: "ed25519", pubkey } as any)], "qoreguard: revoke agent", "revoke");
+  return sendOrThrow(owner, [revokeAuthenticatorMsg({ owner: owner.address, scheme: "ed25519", pubkey } as any)], "purser: revoke agent", "revoke");
 }
 
 export async function messageAgent(net: Network, owner: OwnerSigner, text: string) {
