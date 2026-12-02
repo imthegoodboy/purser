@@ -38,5 +38,5 @@ export const PRECOMPILES = {
 export const txUrl = (hash: string) => `${NETWORK.explorer}/tx/${hash}`;
 export const addressUrl = (address: string) => `${NETWORK.explorer}/address/${address}`;
 
-/** Native fee: QoreChain's minimum gas price is far below this; it keeps txs moving. */
-export const GAS_PRICE_UQOR = 0.15;
+/** Native fee per gas: the chain's minimum is 0.1 uqor (feemarket min_gas_price); a small margin over it. */
+export const GAS_PRICE_UQOR = 0.12;

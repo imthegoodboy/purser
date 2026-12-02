@@ -1,10 +1,9 @@
 import type { Address } from "viem";
+import { QOREGUARD } from "./generated/qoreguard.ts";
 
-/**
- * The QoreGuard contract on qorechain-diana. Set when the contract is
- * deployed (contracts/scripts/deploy.ts); QOREGUARD_ADDRESS overrides it.
- */
-export const DEPLOYED_GUARD: Address | null = null;
+/** The QoreGuard contract on qorechain-diana; QOREGUARD_ADDRESS overrides it. */
+export const DEPLOYED_GUARD: Address | null = QOREGUARD.address;
+export const DEPLOY_BLOCK = QOREGUARD.deployBlock;
 
 export function guardAddress(env: Record<string, string | undefined> = globalThis.process?.env ?? {}): Address | null {
   const v = env.QOREGUARD_ADDRESS?.trim();

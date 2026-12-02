@@ -16,7 +16,7 @@ import {
   type UnifiedAccount,
 } from "@qorechain/sdk";
 import { messagePqSignBytes, pqSign } from "@qorechain/qoresign";
-import { bytesToHex, encodeFunctionData, hexToBytes, isHex, keccak256, toBytes, type Address, type Hex } from "viem";
+import { bytesToHex, decodeErrorResult, encodeFunctionData, hexToBytes, isHex, keccak256, type Address, type Hex } from "viem";
 import { toEvm, toQor } from "./address.ts";
 import { txUrl, type Network } from "./config.ts";
 import { Guard, QOREGUARD_ABI, publicClient, type Note, type PaymentIntent } from "./guard.ts";
@@ -36,6 +36,8 @@ export const MAX_PURPOSE_BYTES = 140;
 export const MAX_NOTE_BYTES = 280;
 /** EVM gas for `pay`/`postNote`: two precompile calls (~320k) plus storage. */
 const EXEC_GAS = 1_200_000;
+/** The envelope must provision at least the signed EVM gas limit, plus the hybrid tx overhead. */
+const ENVELOPE_GAS = EXEC_GAS + 600_000;
 const INTENT_TTL_SECONDS = 15 * 60;
 
 export function sessionPublicKey(keys: Pick<AgentKeys, "sessionKey">): Uint8Array {
@@ -244,14 +246,23 @@ export class QoreGuardAgent {
       nonce,
       digestVersion,
     });
-    const res = await broadcast(this.net, this.keys.identity, [msg], { memo });
+    const res = await broadcast(this.net, this.keys.identity, [msg], { memo, gas: ENVELOPE_GAS });
     if (res.code !== 0) throw new ChainRefusal(`QoreChain refused the transaction (code ${res.code}): ${res.rawLog ?? ""}`, res.code, undefined, res.txHash);
     const indexed = await waitForTx(this.net, res.txHash, 20_000);
     const events = (indexed?.tx_response?.events ?? res.events) as any[];
     const [x] = decodeAuthenticatorExecutions({ msgResponses: res.msgResponses as any, events: events as any }, [msg]);
     if (x && !x.success) {
-      const reason = x.reason || decodeRevert(x.ret) || x.vmError || "execution failed";
-      throw new ChainRefusal(`QoreChain refused it: ${reason}`, undefined, "abstractaccount", res.txHash);
+      let reason: string | undefined = decodeRevert(x.ret) ?? x.reason;
+      if ((!reason || /execution reverted/i.test(reason)) && x.lane === "evm") {
+        // The chain reports only "execution reverted"; the same call as a dry
+        // run names the contract's rule (state has not changed: it reverted).
+        reason = await this.simulate(data, valueWei).then(
+          () => reason,
+          (e: Error) => `the QoreGuard contract refused it: ${e.message.replace(/^QoreGuard contract would refuse it: /, "")}`,
+        );
+      }
+      const why = reason ?? x.vmError ?? "execution failed";
+      throw new ChainRefusal(why.startsWith("the QoreGuard") ? why : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
     }
     return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: x?.gasUsed ?? 0n };
   }
@@ -340,21 +351,15 @@ function weiToUqorFloor(wei: bigint): bigint {
   }
 }
 
-/** Decode revert data from QoreGuard into its error name, when possible. */
+/** Decode revert data from QoreGuard into a readable error, when possible. */
 export function decodeRevert(data: unknown): string | undefined {
   const hex = data instanceof Uint8Array ? bytesToHex(data) : typeof data === "string" ? data : undefined;
   if (!hex || hex === "0x" || !isHex(hex)) return undefined;
-  for (const e of revertDecoders) {
-    const r = e(hex as Hex);
-    if (r) return r;
+  try {
+    const e = decodeErrorResult({ abi: QOREGUARD_ABI, data: hex as Hex });
+    const args = (e.args ?? []).map((a) => (typeof a === "bigint" ? a.toString() : String(a)));
+    return `${e.errorName}(${args.join(", ")})`;
+  } catch {
+    return `revert ${hex.slice(0, 10)}`;
   }
-  return `revert ${hex.slice(0, 10)}`;
 }
-
-/** Filled in by setRevertAbi once the compiled ABI (with errors) is available. */
-const revertDecoders: ((hex: Hex) => string | undefined)[] = [];
-export function addRevertDecoder(fn: (hex: Hex) => string | undefined) {
-  revertDecoders.push(fn);
-}
-
-export const _internal = { toBytes };

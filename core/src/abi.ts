@@ -1,34 +1,5 @@
-import { parseAbi } from "viem";
+import { QOREGUARD } from "./generated/qoreguard.ts";
 
-/** Human-readable ABI of IQoreGuard (contracts/contracts/IQoreGuard.sol). */
-export const QOREGUARD_ABI = parseAbi([
-  "struct PayeeRule { address payee; uint128 dailyCap; string label; }",
-  "struct PaymentIntent { address owner; address agent; address payee; uint256 amount; bytes32 ref; uint64 deadline; uint64 salt; string purpose; }",
-  "struct Note { address owner; address agent; uint64 salt; string text; }",
-  "struct Policy { uint64 version; uint64 validUntil; uint64 updatedAt; bytes32 nativeTx; }",
-  "struct Payment { bytes32 intentId; address agent; address payee; uint256 amount; bytes32 ref; uint64 at; string purpose; }",
-  "struct NoteRecord { bytes32 noteId; address agent; uint64 at; string text; }",
-  "event PolicySet(address indexed owner, address indexed agent, uint64 indexed version, uint64 validUntil, PayeeRule[] payees, bytes32 nativeTx, bytes32 ownerKeyHash)",
-  "event Paid(address indexed owner, address indexed payee, bytes32 indexed intentId, address agent, uint256 amount, bytes32 ref, string purpose, bytes32 agentSigHash)",
-  "event NotePosted(address indexed owner, address indexed agent, bytes32 indexed noteId, string text, bytes32 agentSigHash)",
-  "function nativeChainId() view returns (string)",
-  "function policyDigest(address owner, address agent, uint64 version, uint64 validUntil, PayeeRule[] payees) view returns (bytes32)",
-  "function policyMemo(address owner, address agent, uint64 validUntil, PayeeRule[] payees) view returns (string)",
-  "function setPolicy(address owner, address agent, uint64 validUntil, PayeeRule[] payees, bytes body, bytes authInfo, bytes classicalSig)",
-  "function intentId(PaymentIntent p) view returns (bytes32)",
-  "function intentMessage(PaymentIntent p) view returns (string)",
-  "function pay(PaymentIntent p, bytes agentSig) payable",
-  "function noteId(Note n) view returns (bytes32)",
-  "function noteMessage(Note n) view returns (string)",
-  "function postNote(Note n, bytes agentSig)",
-  "function policyOf(address owner, address agent) view returns (Policy)",
-  "function payeesOf(address owner, address agent) view returns (PayeeRule[] payees, uint256[] spentToday)",
-  "function agentsOf(address owner) view returns (address[])",
-  "function paymentCount(address owner) view returns (uint256)",
-  "function recentPayments(address owner, uint256 offset, uint256 limit) view returns (Payment[])",
-  "function noteCount(address owner) view returns (uint256)",
-  "function recentNotes(address owner, uint256 offset, uint256 limit) view returns (NoteRecord[])",
-  "function intentUsed(bytes32 id) view returns (bool)",
-  "function paymentForRef(address payee, bytes32 ref) view returns (bytes32 intentId, uint256 amount, address owner)",
-  "function stats() view returns (uint256 owners, uint256 payments, uint256 volume, uint256 notes)",
-]);
+/** The compiled QoreGuard ABI (functions, events and custom errors). */
+export const QOREGUARD_ABI = QOREGUARD.abi;
+export { PAY_SELECTOR, POSTNOTE_SELECTOR } from "./generated/qoreguard.ts";

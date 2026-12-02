@@ -43,10 +43,12 @@ const net = networkFromEnv();
 const guard = guardAddress();
 if (!guard) throw new Error("set QOREGUARD_ADDRESS");
 
+// A fresh payee per run: the contract's per-payee daily cap is per UTC day.
+const run = 2 + Math.floor(Math.random() * 100_000);
 const [owner, identity, merchant, stranger] = await Promise.all([
   deriveUnifiedAccount(env.OWNER_MNEMONIC, 0),
   deriveUnifiedAccount(env.GAS_MNEMONIC, 0),
-  deriveUnifiedAccount(env.MERCHANT_MNEMONIC, 0),
+  deriveUnifiedAccount(env.MERCHANT_MNEMONIC, run),
   deriveUnifiedAccount(env.MERCHANT_MNEMONIC, 1),
 ]);
 const sessionKey = randomBytes(32);
@@ -73,8 +75,8 @@ async function refused(p: Promise<unknown>, re: RegExp, what: string) {
 
 // 1. link a fresh session key (chain lock)
 const code = parseLinkCode(makeLinkCode(net, keys, owner.cosmos, "e2e agent"));
-const linkTx = await linkAgent(net, owner, code, { perTxUqor: toUqor(1), dailyUqor: toUqor(3), hours: 2 }, guard, selectors);
-log(`owner linked session key (per payment 1 QOR, per day 3 QOR, 2 h, evm calls: pay + postNote only)  ${linkTx}`);
+const linkTx = await linkAgent(net, owner, code, { perTxUqor: toUqor(1), dailyUqor: toUqor(20), hours: 2 }, guard, selectors);
+log(`owner linked session key (per payment 1 QOR, per day 20 QOR, 2 h, evm calls: pay + postNote only)  ${linkTx}`);
 
 // 2. owner policy with ML-DSA-87, verified by the contract
 const validUntil = BigInt(Math.floor(Date.now() / 1000) + 3 * 86400);
@@ -90,10 +92,10 @@ assert.deepEqual(st.problems, []);
 log(`status: session ${st.session.state}, limits ${formatQor(st.chainRule!.perTxUqor)}/${formatQor(st.chainRule!.dailyUqor)}, payees ${st.policy!.payees.map((p) => p.label)}`);
 
 // 3. a good payment
-const before = await (await fetch(`${net.rest}/cosmos/bank/v1beta1/balances/${merchant.cosmos}/by_denom?denom=uqor`)).json();
+const before = await (await fetch(`${net.rest}/cosmos/bank/v1beta1/balances/${merchant.cosmos}/by_denom?denom=uqor`)).json().catch(() => ({ balance: { amount: "0" } }));
 const paid = await agent.pay({ payee: "weather-api", amountUqor: toUqor("0.4"), purpose: "Forecast for Berlin, 7 days" });
 const after = await (await fetch(`${net.rest}/cosmos/bank/v1beta1/balances/${merchant.cosmos}/by_denom?denom=uqor`)).json();
-assert.equal(BigInt(after.balance.amount) - BigInt(before.balance.amount), toUqor("0.4"));
+assert.equal(BigInt(after.balance.amount) - BigInt(before?.balance?.amount ?? "0"), toUqor("0.4"));
 log(`paid 0.4 QOR to weather-api, merchant +0.4 QOR, envelope ML-DSA-87 verified by chain: ${paid.pqcVerified}  ${paid.txHash}`);
 
 const report = await checkTransaction(net, paid.txHash, guard);
@@ -120,14 +122,28 @@ const sk = { publicKey: ed25519.getPublicKey(sessionKey), signMessage: async (m:
   assert.equal(x.success, false);
   log(`plain transfer with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}`);
 }
-{
+/** Use the session key directly, the way a thief or a forger would. */
+async function rawEvm(to: string, valueUqor: bigint, data: Uint8Array) {
   const { nonce } = await fetchAuthNonce({ rest: net.rest, address: owner.cosmos, pubkey: sk.publicKey });
-  const msg = await buildPhantomExecuteEvm({ wallet: sk as any, relayer: identity.cosmos, chainId: net.chainId, account: owner.cosmos, to: toEvm(stranger.cosmos), value: uqorToWei(100000n).toString(), data: new Uint8Array(), gasLimit: 100000, nonce, digestVersion: await resolveEvmAuthDigestVersion({ rest: net.rest }) });
-  const r = await broadcast(net, identity, [msg]).catch((e) => e);
+  const msg = await buildPhantomExecuteEvm({ wallet: sk as any, relayer: identity.cosmos, chainId: net.chainId, account: owner.cosmos, to, value: uqorToWei(valueUqor).toString(), data, gasLimit: 100000, nonce, digestVersion: await resolveEvmAuthDigestVersion({ rest: net.rest }) });
+  const r = await broadcast(net, identity, [msg], { gas: 700_000 }).catch((e) => e);
   const t = r?.txHash ? await waitForTx(net, r.txHash) : null;
   const [x] = r?.txHash ? decodeAuthenticatorExecutions({ msgResponses: r.msgResponses, events: t?.tx_response?.events ?? r.events } as any, [msg]) : [{ success: false, reason: String(r?.message ?? r) }];
+  return { ...x, txHash: r?.txHash as string | undefined };
+}
+{
+  // Any contract call outside QoreGuard's pay/postNote: allowed_evm_calls refuses it.
+  const transferCall = Uint8Array.from(Buffer.from("a9059cbb" + "00".repeat(12) + toEvm(stranger.cosmos).slice(2).toLowerCase() + "00".repeat(31) + "01", "hex"));
+  const x = await rawEvm(toEvm(merchant.cosmos), 0n, transferCall);
   assert.equal(x.success, false);
-  log(`EVM transfer to another address with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}`);
+  log(`contract call outside QoreGuard with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}  (tx ${x.txHash})`);
+}
+{
+  // A plain value transfer is outside allowed_evm_calls (calls with calldata only),
+  // so the chain's per-payment and daily caps are its hard bound.
+  const x = await rawEvm(toEvm(stranger.cosmos), toUqor("1.5"), new Uint8Array());
+  assert.equal(x.success, false);
+  log(`1.5 QOR plain transfer with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}  (tx ${x.txHash})`);
 }
 
 // 6. messages both ways
