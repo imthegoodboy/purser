@@ -1,5 +1,5 @@
 /**
- * Live checks on qorechain-diana for the QoreGuard design. Never prints key material.
+ * Live checks on qorechain-diana for the Purser design. Never prints key material.
  *   pnpm spike keys|fund|register|link|pay|evm|sign|status
  */
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
@@ -60,7 +60,7 @@ const cmds: Record<string, (...a: string[]) => Promise<void>> = {
     appendFileSync(
       ENV,
       [
-        "# QoreGuard dev accounts. qorechain-diana TESTNET only.",
+        "# Purser dev accounts. qorechain-diana TESTNET only.",
         `OWNER_MNEMONIC="${generateMnemonic(256)}"`,
         `GAS_MNEMONIC="${generateMnemonic(256)}"`,
         `MERCHANT_MNEMONIC="${generateMnemonic(256)}"`,
@@ -89,7 +89,7 @@ const cmds: Record<string, (...a: string[]) => Promise<void>> = {
       if (have < want / 2n) msgs.push(sendMsg(funder.cosmos, to, want - have));
     }
     if (!msgs.length) return console.log("already funded");
-    const r = await broadcast(net, funder, msgs, { memo: "qoreguard dev funding" });
+    const r = await broadcast(net, funder, msgs, { memo: "purser dev funding" });
     console.log(`fund code=${r.code} ${txUrl(r.txHash)}`);
   },
   async register() {
@@ -105,9 +105,9 @@ const cmds: Record<string, (...a: string[]) => Promise<void>> = {
       ...proof,
       permissions: ["send", "evm"],
       expiryUnix: Math.floor(Date.now() / 1000) + 24 * 3600,
-      label: "qoreguard spike agent",
+      label: "purser spike agent",
       spendingRule: {
-        id: "qoreguard",
+        id: "purser",
         enabled: true,
         perTxLimit: toUqor(perTx).toString(),
         dailyLimit: toUqor(daily).toString(),
@@ -116,7 +116,7 @@ const cmds: Record<string, (...a: string[]) => Promise<void>> = {
       } as any,
     });
     console.log(msgs.map((m) => m.typeUrl));
-    const r = await broadcast(net, a.owner, msgs, { memo: "qoreguard link agent" });
+    const r = await broadcast(net, a.owner, msgs, { memo: "purser link agent" });
     const t = await waitForTx(net, r.txHash);
     console.log(`link code=${r.code} hybrid=${hybridVerified(t?.tx_response?.events ?? [])} ${txUrl(r.txHash)}`);
     await cmds.rules();
@@ -169,7 +169,7 @@ const cmds: Record<string, (...a: string[]) => Promise<void>> = {
       console.log(`evm ${qor} REFUSED: ${(e as Error).message.slice(0, 600)}`);
     }
   },
-  async sign(text = "QoreGuard report: paid 1 QOR to merchant for weather API") {
+  async sign(text = "Purser report: paid 1 QOR to merchant for weather API") {
     const a = await accounts();
     const classicalKey = classicalKeyFromPrivate(Buffer.from(a.gas.privateKey.replace(/^0x/, ""), "hex"), "eth_secp256k1");
     const sig = signMessage({ chainId: net.chainId, signer: a.gas.cosmos, data: text, classicalKey, pqKey: a.gas.pqc });

@@ -6,5 +6,5 @@ const f = Object.fromEntries(readFileSync(process.env.FUNDER_ENV ?? "C:/Users/ue
 const net = networkFromEnv();
 const funder = await deriveUnifiedAccount(f.QORE_MNEMONIC, 0);
 const [to, qor] = process.argv.slice(2);
-const r = await broadcast(net, funder, [sendMsg(funder.cosmos, toQor(to), toUqor(qor))], { memo: "qoreguard dev funding" });
+const r = await broadcast(net, funder, [sendMsg(funder.cosmos, toQor(to), toUqor(qor))], { memo: "purser dev funding" });
 console.log(`sent ${qor} QOR to ${toQor(to)} code=${r.code} ${txUrl(r.txHash)}`);

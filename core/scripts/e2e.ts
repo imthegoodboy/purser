@@ -1,9 +1,9 @@
 /**
- * End-to-end on qorechain-diana: every lock of QoreGuard exercised for real.
+ * End-to-end on qorechain-diana: every lock of Purser exercised for real.
  * Uses the dev accounts in core/.env (owner, agent identity = GAS, merchant) and
  * a fresh ed25519 session key per run.
  *
- *   QOREGUARD_ADDRESS=0x… pnpm e2e
+ *   PURSER_ADDRESS=0x… pnpm e2e
  */
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -14,7 +14,7 @@ import { toFunctionSelector } from "viem";
 import {
   ChainRefusal,
   QOREGUARD_ABI,
-  QoreGuardAgent,
+  PurserAgent,
   broadcast,
   checkTransaction,
   formatQor,
@@ -42,7 +42,7 @@ const env = Object.fromEntries(
 );
 const net = networkFromEnv();
 const guard = guardAddress();
-if (!guard) throw new Error("set QOREGUARD_ADDRESS");
+if (!guard) throw new Error("set PURSER_ADDRESS");
 
 // A fresh payee per run: the contract's per-payee daily cap is per UTC day.
 const run = 2 + Math.floor(Math.random() * 100_000);
@@ -55,7 +55,7 @@ const [owner, identity, merchant, stranger] = await Promise.all([
 const ownerSigner = unifiedOwner(net, owner);
 const sessionKey = randomBytes(32);
 const keys = { sessionKey: Uint8Array.from(sessionKey), identity };
-const agent = new QoreGuardAgent(net, guard, keys, owner.cosmos);
+const agent = new PurserAgent(net, guard, keys, owner.cosmos);
 const selectors = {
   pay: toFunctionSelector(QOREGUARD_ABI.find((x: any) => x.type === "function" && x.name === "pay") as any),
   postNote: toFunctionSelector(QOREGUARD_ABI.find((x: any) => x.type === "function" && x.name === "postNote") as any),
@@ -101,9 +101,9 @@ assert.equal(BigInt(after.balance.amount) - BigInt(before?.balance?.amount ?? "0
 log(`paid 0.4 QOR to weather-api, merchant +0.4 QOR, envelope ML-DSA-87 verified by chain: ${paid.pqcVerified}  ${paid.txHash}`);
 
 const report = await checkTransaction(net, paid.txHash, guard);
-assert.equal(report.qoreguard?.agentSignatureValid, true);
+assert.equal(report.purser?.agentSignatureValid, true);
 assert.equal(report.pqcVerified, true);
-log(`check_transaction: agent ML-DSA-87 signature over "${report.qoreguard?.signedMessage.slice(0, 40)}…" valid`);
+log(`check_transaction: agent ML-DSA-87 signature over "${report.purser?.signedMessage.slice(0, 40)}…" valid`);
 
 // 4. refusals: MCP preflight, chain, contract
 await refused(agent.pay({ payee: "weather-api", amountUqor: toUqor("1.2"), purpose: "too much" }), /per-payment limit/, "1.2 QOR (preflight)");
@@ -134,11 +134,11 @@ async function rawEvm(to: string, valueUqor: bigint, data: Uint8Array) {
   return { ...x, txHash: r?.txHash as string | undefined };
 }
 {
-  // Any contract call outside QoreGuard's pay/postNote: allowed_evm_calls refuses it.
+  // Any contract call outside Purser's pay/postNote: allowed_evm_calls refuses it.
   const transferCall = Uint8Array.from(Buffer.from("a9059cbb" + "00".repeat(12) + toEvm(stranger.cosmos).slice(2).toLowerCase() + "00".repeat(31) + "01", "hex"));
   const x = await rawEvm(toEvm(merchant.cosmos), 0n, transferCall);
   assert.equal(x.success, false);
-  log(`contract call outside QoreGuard with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}  (tx ${x.txHash})`);
+  log(`contract call outside Purser with the session key: refused by QoreChain — ${String(x.reason).slice(0, 120)}  (tx ${x.txHash})`);
 }
 {
   // A plain value transfer is outside allowed_evm_calls (calls with calldata only),
