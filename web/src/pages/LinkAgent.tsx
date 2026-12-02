@@ -395,7 +395,7 @@ function LinkFlow({ owner }: { owner: string }) {
 
 function Check({ title, detail, pass, note }: { title: string; detail: string; pass?: boolean; note?: boolean }) {
   return (
-    <li className={`check ${pass ? "pass" : note ? "note" : "fail"}`}>
+    <li className={`check ${pass ? "pass" : note ? "info" : "cannot"}`}>
       <span className="tick" aria-hidden>
         {pass ? "✓" : note ? "i" : "✕"}
       </span>

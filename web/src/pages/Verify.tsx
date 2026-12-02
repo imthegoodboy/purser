@@ -198,7 +198,7 @@ export function Verify() {
               <h2 className="card-title">Checks</h2>
               <ul className="checks" aria-live="polite">
                 {v.checks.map((c, i) => (
-                  <li key={c.key} className={`check ${c.state}`} style={{ animationDelay: `${i * 90}ms` }}>
+                  <li key={c.key} className={`check ${c.state === "note" ? "info" : c.state}`} style={{ animationDelay: `${i * 90}ms` }}>
                     <span className="tick" aria-hidden>
                       {TICK[c.state]}
                     </span>

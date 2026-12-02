@@ -23,6 +23,7 @@ const PAGES: Array<[string, string, string?]> = [
   ["link", "/app/link"],
   ["agent-view", `/app/agent/${AGENT}?address=${OWNER}`, "Payee policy"],
   ["verify", "/verify"],
+  ...(process.env.VERIFY_Q ? ([["verify-result", `/verify?q=${process.env.VERIFY_Q}`, "Every check passed"]] as Array<[string, string, string]>) : []),
   ["mcp", "/mcp"],
   ["notfound", "/nope"],
 ];

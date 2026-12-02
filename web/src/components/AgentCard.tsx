@@ -27,7 +27,7 @@ export function AgentCard({
   /** Today's (UTC) payments of the owner, from the contract; undefined while loading or not deployed. */
   today?: Payment[];
   readOnly: boolean;
-  onChanged: () => void;
+  onChanged: (revokedTx?: string) => void;
 }) {
   const now = useNow(1000);
   const key = view.activeKey ?? view.keys[0];

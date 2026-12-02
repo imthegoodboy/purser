@@ -1090,7 +1090,8 @@ textarea.input {
 .check.fail .tick {
   background: var(--bad);
 }
-.check.note .tick {
+.check.info .tick,
+.check.cannot .tick {
   background: var(--text-3);
 }
 .check .check-title {

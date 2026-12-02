@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { keyBytes } from "../lib/agents";
 import { waitForNativeTx } from "../lib/chain";
-import { explorerTx } from "../lib/config";
 import { errorText } from "../lib/format";
 import { assertAccount, encodeMessages, loadSdk, signAndBroadcast, WalletError } from "../lib/qorex";
 import { CodeBlock, ConfirmDialog, Icon, ICONS, Note } from "./Bits";
@@ -44,7 +43,6 @@ export function RevokeButton({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; fallback: boolean }>();
-  const [done, setDone] = useState<string>();
 
   async function revoke() {
     setBusy(true);
@@ -56,7 +54,6 @@ export function RevokeButton({
       const { txHash } = await signAndBroadcast(msgs, "qoreguard: revoke agent", 300_000);
       const tx = await waitForNativeTx(txHash, 60_000);
       if (tx.code !== 0) throw new WalletError("TX_FAILED", `QoreChain refused the revocation (code ${tx.code}): ${tx.log}`);
-      setDone(txHash);
       setOpen(false);
       onDone(txHash);
     } catch (err) {
@@ -72,14 +69,6 @@ export function RevokeButton({
         <Icon d={ICONS.power} size={16} />
         Revoke
       </button>
-      {done && (
-        <span className="small" role="status" style={{ color: "var(--ok)", alignSelf: "center" }}>
-          Revoked.{" "}
-          <a href={explorerTx(done)} target="_blank" rel="noreferrer">
-            View transaction
-          </a>
-        </span>
-      )}
       {open && (
         <ConfirmDialog
           title={`Revoke ${name}?`}
