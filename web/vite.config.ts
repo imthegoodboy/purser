@@ -78,6 +78,8 @@ export default defineConfig(({ mode }) => {
     server: { port: 5173 },
     build: {
       target: "es2022",
+      // The QoreChain SDK chunk (~550 KB gzip) is loaded on demand, only by the console pages.
+      chunkSizeWarningLimit: 3000,
       rollupOptions: {
         output: {
           manualChunks: {
