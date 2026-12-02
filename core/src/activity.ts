@@ -28,7 +28,7 @@ export interface SessionExecution {
 export async function sessionExecutions(net: Network, owner: string, guard: string | null, limit = 50): Promise<SessionExecution[]> {
   const addr = toQor(owner);
   const q = encodeURIComponent(`message.sender='${addr}'`);
-  const page = await getJson<{ tx_responses?: any[] }>(net, `/cosmos/tx/v1beta1/txs?query=${q}&order_by=ORDER_BY_DESC&pagination.limit=${Math.min(100, limit)}`, { timeoutMs: 20_000 });
+  const page = await getJson<{ tx_responses?: any[] }>(net, `/cosmos/tx/v1beta1/txs?query=${q}&order_by=ORDER_BY_DESC&limit=${Math.min(100, limit)}&pagination.limit=${Math.min(100, limit)}`, { timeoutMs: 20_000 });
   const out: SessionExecution[] = [];
   for (const t of page?.tx_responses ?? []) {
     const msgs: any[] = t?.tx?.body?.messages ?? [];

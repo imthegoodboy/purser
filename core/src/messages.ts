@@ -37,7 +37,7 @@ export interface OwnerMessage {
 export async function ownerMessages(net: Network, owner: string, limit = 10): Promise<OwnerMessage[]> {
   const addr = toQor(owner);
   const q = encodeURIComponent(`message.sender='${addr}'`);
-  const page = await getJson<{ tx_responses?: any[] }>(net, `/cosmos/tx/v1beta1/txs?query=${q}&order_by=ORDER_BY_DESC&pagination.limit=50`, { timeoutMs: 20_000 });
+  const page = await getJson<{ tx_responses?: any[] }>(net, `/cosmos/tx/v1beta1/txs?query=${q}&order_by=ORDER_BY_DESC&limit=50&pagination.limit=50`, { timeoutMs: 20_000 });
   const rows = (page?.tx_responses ?? []).filter((t) => {
     const memo: string = t?.tx?.body?.memo ?? "";
     const msgs: any[] = t?.tx?.body?.messages ?? [];

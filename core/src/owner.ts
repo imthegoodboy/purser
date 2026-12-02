@@ -34,7 +34,8 @@ export function linkMessages(net: Pick<Network, "chainId">, code: LinkCode, limi
     possessionProof: hexToBytes(`0x${code.proof}`),
     permissions: ["evm"],
     expiryUnix: Math.floor(Date.now() / 1000) + Math.round(limits.hours * 3600),
-    label: (code.label || "QoreGuard agent").slice(0, 64),
+    // "qg:0x<agent> <name>": lets the dashboard tie the session key to its agent identity.
+    label: `qg:${code.agentEvm} ${code.label || "QoreGuard agent"}`.slice(0, 64),
     spendingRule: {
       id: RULE_ID,
       enabled: true,

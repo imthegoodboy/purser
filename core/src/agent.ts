@@ -127,6 +127,8 @@ export interface GuardStatus {
   } | null;
   /** Paid through QoreGuard from this owner today (UTC), across all agents. */
   spentTodayUqor: bigint;
+  /** Paid through QoreGuard today (UTC) by this agent. */
+  agentSpentTodayUqor: bigint;
   /** Successful session-key spends from the owner's account that did NOT go through QoreGuard (recent history). */
   unguarded: { count: number; totalUqor: bigint; latest?: { txHash: string; to: string; amountUqor: bigint; time: string } };
   problems: string[];
@@ -182,7 +184,9 @@ export class QoreGuardAgent {
     const rule = rules?.rules.find((r) => r.enabled) ?? null;
 
     const dayStart = BigInt(now - (now % 86400));
-    const spentToday = recent.filter((p) => p.at >= dayStart).reduce((s, p) => s + weiToUqorFloor(p.amount), 0n);
+    const today = recent.filter((p) => p.at >= dayStart);
+    const spentToday = today.reduce((s, p) => s + weiToUqorFloor(p.amount), 0n);
+    const agentSpentToday = today.filter((p) => p.agent.toLowerCase() === this.agentEvm.toLowerCase()).reduce((s, p) => s + weiToUqorFloor(p.amount), 0n);
 
     const policyView =
       policy && policy.version > 0n
@@ -220,6 +224,7 @@ export class QoreGuardAgent {
       chainRule: rule ? { perTxUqor: rule.perTxLimit, dailyUqor: rule.dailyLimit, allowedEvmCalls: rule.allowedEvmCalls } : null,
       policy: policyView,
       spentTodayUqor: spentToday,
+      agentSpentTodayUqor: agentSpentToday,
       unguarded: {
         count: outside.length,
         totalUqor: outside.reduce((s, e) => s + e.amountUqor, 0n),

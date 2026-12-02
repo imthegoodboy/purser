@@ -26,7 +26,7 @@ export function statusText(st: GuardStatus): string {
       `Chain limits    per payment ${formatQor(st.chainRule.perTxUqor)}, per day ${formatQor(st.chainRule.dailyUqor)} (enforced by QoreChain for the whole account)`,
     );
   }
-  lines.push(`Paid today      ${formatQor(st.spentTodayUqor)} through QoreGuard (UTC day)`);
+  lines.push(`Paid today      ${formatQor(st.agentSpentTodayUqor)} by this agent; ${formatQor(st.spentTodayUqor)} by all agents of this owner (QoreGuard payments, UTC day)`);
   if (st.policy) {
     lines.push(`Payee policy    version ${st.policy.version}, valid until ${when(st.policy.validUntil)}${st.policy.expired ? " (EXPIRED)" : ""}, signed by the owner with ML-DSA-87`);
     if (!st.policy.payees.length) lines.push("  (no payees: the agent is frozen)");
