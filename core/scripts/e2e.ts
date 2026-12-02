@@ -88,16 +88,21 @@ assert.ok(w.live && w.allowedTargets.map((a: string) => a.toLowerCase()).include
 log("agent opens its own scoped EVM window", `targets Purser only, ${w.remainingTxs} txs, ${formatQor(BigInt(w.remainingValue ?? 0))}, ${w.remainingBlocks} blocks`);
 
 // 3. Owner policy, signed with ML-DSA-87, delivered by the agent through its window.
+//    The agent's day counters (amount, payment count) carry across policy versions
+//    within a UTC day, so the caps are set relative to what it already did today.
 const validUntil = BigInt(Math.floor(Date.now() / 1000) + 3 * 86400);
+const before = await agent.guard.policyOf(toEvm(owner.cosmos), toEvm(identity.cosmos)).catch(() => null);
+const spentBefore = before?.version ? before.agentSpentToday : 0n;
+const countBefore = before?.version ? Number(before.agentPaymentsToday) : 0;
 const pol = await setPolicy(
   net,
   ownerSigner,
   identity,
   guard,
   identity.cosmos,
-  { validUntil, agentDailyCap: uqorToWei(toUqor(3)), budget: uqorToWei(toUqor(2)), maxPaymentsPerDay: 5, approvalAbove: uqorToWei(toUqor("0.6")) },
+  { validUntil, agentDailyCap: spentBefore + uqorToWei(toUqor(3)), budget: uqorToWei(toUqor(2)), maxPaymentsPerDay: countBefore + 5, approvalAbove: uqorToWei(toUqor("0.6")) },
   [
-    { payee: toEvm(weather.cosmos), dailyCap: uqorToWei(toUqor("1.5")), label: "weather-api" },
+    { payee: toEvm(weather.cosmos), dailyCap: uqorToWei(toUqor("2.5")), label: "weather-api" },
     { payee: toEvm(data.cosmos), dailyCap: uqorToWei(toUqor(1)), label: "data-market" },
   ],
 );
@@ -141,6 +146,8 @@ await refused(agent.pay({ payee: "weather-api", amountUqor: toUqor("0.01"), purp
 const sk = { publicKey: ed25519.getPublicKey(sessionKey), signMessage: async (m: Uint8Array) => ({ signature: ed25519.sign(m, sessionKey) }) };
 async function raw(msg: any) {
   const r = await broadcast(net, identity, [msg], { gas: 700_000 }).catch((e) => e);
+  // Refused at submission (CheckTx): the error itself is the chain's answer.
+  if (r instanceof Error) return { success: false, reason: r.message, txHash: (r as any).txHash as string | undefined };
   const t = r?.txHash ? await waitForTx(net, r.txHash) : null;
   const [x] = r?.txHash ? decodeAuthenticatorExecutions({ msgResponses: r.msgResponses, events: t?.tx_response?.events ?? r.events } as any, [msg]) : [{ success: false, reason: String(r?.message ?? r) }];
   return { ...x, txHash: r?.txHash as string | undefined };
