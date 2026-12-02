@@ -84,8 +84,23 @@ node mcp/dist/qoreguard.mjs link-code     # paste this in the dashboard
 
 ### 2. Owner side (QoreX wallet)
 
-Open https://qoreguard.vercel.app/app/link, connect QoreX, paste the link code, choose the limits and sign.
-Then add the payees the agent may pay and sign the policy.
+Open https://qoreguard.vercel.app/app, connect QoreX and:
+
+- **Link the agent's session key.** Current QoreX builds keep spending rules inside the wallet
+  and refuse `MsgUpdateSpendingRules` from websites (we tested it with a real QoreX wallet:
+  *"managed by the wallet itself, not by a website"*). Until QoreX offers it, link with the
+  CLI; the dashboard shows the exact command:
+  `qoreguard owner link <code> --per-tx 1 --daily 5 --hours 24` (testnet owner key in
+  `QOREGUARD_OWNER_MNEMONIC`).
+- **Sign the payee policy in QoreX** (`/app/agent/<agent>`): a 1 uqor self-transfer whose memo
+  commits to the policy; the relayer submits it and the contract verifies your ML-DSA-87
+  signature. Verified with a real QoreX wallet:
+  [`325BB44F…`](https://explore.qore.network/tx/325BB44F8D97097EB06C739CF47BD0B010CC6C0509DB1BCA3461C59BF9772419)
+  → policy version 2 stored for that account.
+- **Message the agent** (signed in QoreX), watch payments, notes and alerts, and revoke.
+
+The whole owner flow is also tested in a browser against production with QoreChain's
+official QoreX test double: connect, link, policy, message, revoke.
 
 ### 3. Connect your AI client
 
@@ -129,6 +144,7 @@ API 0.1 QOR on chain, returned the real forecast and left the owner a signed not
 | --- | --- | --- |
 | Contract (Hardhat 3, viem; real ML-DSA-87 signatures from `@qorechain/qoresign`, real hybrid-signed transactions for `setPolicy`) | `pnpm --filter contracts test` | 78 passing |
 | MCP protocol (official MCP client over stdio against the bundled server) | `pnpm --filter qoreguard-mcp test` | 4 passing |
+| Dashboard in Edge with the official QoreX test double, against production and the live chain | `UI_BASE=https://qoreguard.vercel.app pnpm --filter web ui-e2e` | 8 of 8 steps |
 | Live testnet end to end (every lock, every refusal path) | `pnpm --filter @qoreguard/core e2e` | 17 steps, `E2E OK` |
 
 Gas measured in the contract tests (QoreGuard's own cost, without the precompiles):

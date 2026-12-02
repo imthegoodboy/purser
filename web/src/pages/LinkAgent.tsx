@@ -345,7 +345,7 @@ function LinkFlow({ owner }: { owner: string }) {
               <Check pass title="Pay through QoreGuard only payees you sign for" detail="you choose them in the next step, each with a daily cap" />
               <Check pass title={`Until ${formatDateTime(expiry)}`} detail={`${plural(hoursN, "hour")} from now, or until you revoke it`} />
               <Check note title="Plain transfers stay inside these caps" detail="the chain still lets a session key send value without calling a contract, bounded by the same caps and expiry" />
-              <Check title="Never change its own limits" detail="only your QoreX signature can" />
+              <Check title="Never change its own limits" detail="only you, the account owner, can" />
             </ul>
             <div className="divider" />
             <Steps
@@ -362,6 +362,13 @@ function LinkFlow({ owner }: { owner: string }) {
                 },
               ]}
             />
+            <Note tone="warn">
+              <span>
+                Current QoreX builds keep spending rules inside the wallet and refuse to sign them for a website. If QoreX refuses, link the
+                agent with the QoreGuard command line (the exact command appears below), then come back here: the payee policy and your
+                messages to the agent are signed in QoreX.
+              </span>
+            </Note>
             <button className="btn block" onClick={() => void sign()} disabled={!canSign}>
               {(phase === "wallet" || phase === "including") && <span className="spinner" aria-hidden />}
               {phase === "wallet" ? "Waiting for QoreX…" : phase === "including" ? "Waiting for the chain…" : "Link agent in QoreX"}
