@@ -12,3 +12,4 @@ export * from "./tx.ts";
 export * from "./deployment.ts";
 export * from "./activity.ts";
 export * from "./signer.ts";
+export { PAY_SELECTOR, POSTNOTE_SELECTOR } from "./abi.ts";
