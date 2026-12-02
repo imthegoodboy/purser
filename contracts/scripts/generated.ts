@@ -25,6 +25,7 @@ export const PURSER = {
 /** Selectors for the session key's allowed_evm_calls. */
 export const PAY_SELECTOR = "${fn("pay")}" as const;
 export const POSTNOTE_SELECTOR = "${fn("postNote")}" as const;
+export const REQUEST_APPROVAL_SELECTOR = "${fn("requestApproval")}" as const;
 `;
   for (const out of ["../core/src/generated/purser.ts", "../web/src/generated/purser.ts"]) {
     mkdirSync(dirname(out), { recursive: true });
