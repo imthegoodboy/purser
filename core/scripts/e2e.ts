@@ -29,6 +29,7 @@ import {
   setPolicy,
   toEvm,
   toUqor,
+  unifiedOwner,
   uqorToWei,
   waitForTx,
 } from "../src/index.ts";
@@ -51,6 +52,7 @@ const [owner, identity, merchant, stranger] = await Promise.all([
   deriveUnifiedAccount(env.MERCHANT_MNEMONIC, run),
   deriveUnifiedAccount(env.MERCHANT_MNEMONIC, 1),
 ]);
+const ownerSigner = unifiedOwner(net, owner);
 const sessionKey = randomBytes(32);
 const keys = { sessionKey: Uint8Array.from(sessionKey), identity };
 const agent = new QoreGuardAgent(net, guard, keys, owner.cosmos);
@@ -75,12 +77,12 @@ async function refused(p: Promise<unknown>, re: RegExp, what: string) {
 
 // 1. link a fresh session key (chain lock)
 const code = parseLinkCode(makeLinkCode(net, keys, owner.cosmos, "e2e agent"));
-const linkTx = await linkAgent(net, owner, code, { perTxUqor: toUqor(1), dailyUqor: toUqor(20), hours: 2 }, guard, selectors);
+const linkTx = await linkAgent(net, ownerSigner, code, { perTxUqor: toUqor(1), dailyUqor: toUqor(20), hours: 2 }, guard, selectors);
 log(`owner linked session key (per payment 1 QOR, per day 20 QOR, 2 h, evm calls: pay + postNote only)  ${linkTx}`);
 
 // 2. owner policy with ML-DSA-87, verified by the contract
 const validUntil = BigInt(Math.floor(Date.now() / 1000) + 3 * 86400);
-const pol = await setPolicy(net, owner, owner, guard, identity.cosmos, validUntil, [
+const pol = await setPolicy(net, ownerSigner, owner, guard, identity.cosmos, validUntil, [
   { payee: toEvm(merchant.cosmos), dailyCap: uqorToWei(toUqor("1.5")), label: "weather-api" },
 ]);
 log(`owner policy set (weather-api, 1.5 QOR/day): native ${pol.nativeTx}, setPolicy ${pol.evmTx} gas ${pol.gasUsed}`);
@@ -149,14 +151,14 @@ async function rawEvm(to: string, valueUqor: bigint, data: Uint8Array) {
 // 6. messages both ways
 const note = await agent.note("Bought 2 forecasts (1.3 QOR). Need 0.5 QOR more for Rome; please raise the cap if you agree.");
 log(`agent note posted, ML-DSA-87 verified by the contract  ${note.txHash}`);
-const msgTx = await messageAgent(net, owner, "Approved: skip Rome today, Berlin and Paris are enough.");
+const msgTx = await messageAgent(net, ownerSigner, "Approved: skip Rome today, Berlin and Paris are enough.");
 await waitForTx(net, msgTx);
 const msgs = await ownerMessages(net, owner.cosmos, 3);
 assert.ok(msgs[0].chainVerified && msgs[0].locallyVerified);
 log(`owner message read back: "${msgs[0].text}" (chain + local ML-DSA-87 verified)`);
 
 // 7. kill switch
-const rv = await revokeAgent(net, owner, Buffer.from(sk.publicKey).toString("hex"));
+const rv = await revokeAgent(net, ownerSigner, Buffer.from(sk.publicKey).toString("hex"));
 log(`owner revoked the session key  ${rv}`);
 await refused(agent.pay({ payee: "weather-api", amountUqor: toUqor("0.1"), purpose: "after revoke", skipChecks: true }), /revoked|not found|authenticator|refused/i, "payment after revoke: QoreChain");
 
