@@ -9,6 +9,7 @@ import { fromBase64 } from "@qorechain/qoresign";
 import { toQor } from "./address.ts";
 import { txUrl, type Network } from "./config.ts";
 import { getJson } from "./rest.ts";
+import { LEGACY_GUARDS } from "./deployment.ts";
 
 export interface SessionExecution {
   txHash: string;
@@ -54,7 +55,7 @@ export async function sessionExecutions(net: Network, owner: string, guard: stri
         pubkey: m.pubkey ? bytesToHex(fromBase64(m.pubkey)).slice(2) : "",
         to,
         amountUqor,
-        guarded: !!guard && evm && to.toLowerCase() === guard.toLowerCase(),
+        guarded: evm && [guard, ...LEGACY_GUARDS].some((g) => !!g && to.toLowerCase() === g.toLowerCase()),
         success: t.code === 0 && !fail,
         reason: fail?.reason,
         explorer: txUrl(t.txhash),
