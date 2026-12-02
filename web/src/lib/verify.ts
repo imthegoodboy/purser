@@ -61,6 +61,8 @@ export interface Verification {
   id?: Hex;
   checks: Check[];
   ok: boolean;
+  /** The exact QoreSign text the agent signed, when the contract could compute it. */
+  signedText?: string;
   /** Recorded by the contract but the calldata (and so the signature) could not be fetched. */
   recordOnly?: { owner: Address; payee: Address; agent: Address; amount: bigint; purpose: string; ref: Hex; evmTx: Hex };
 }
@@ -287,5 +289,11 @@ export async function runChecks(found: Found): Promise<Verification> {
     }
   }
 
-  return { found, id, checks, ok: checks.length > 0 && checks.every((c) => c.state !== "fail") };
+  return {
+    found,
+    id,
+    checks,
+    ok: checks.length > 0 && checks.every((c) => c.state !== "fail"),
+    signedText: data ? `qorechain-msg-v1|${NETWORK.nativeChainId}|${data}` : undefined,
+  };
 }
