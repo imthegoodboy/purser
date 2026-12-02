@@ -235,7 +235,7 @@ function SideLink({ item, badge, badgeTone = "bad" }: { item: NavItem; badge?: n
 function NetStatus() {
   const block = useQuery({ queryKey: ["block"], queryFn: () => publicClient.getBlockNumber(), refetchInterval: 15_000 });
   return (
-    <Link to="/app/status" className="net-status" style={{ textDecoration: "none" }}>
+    <Link to="/app/status" className="net-status" style={{ textDecoration: "none" }} aria-label="Network status">
       <span className="row" style={{ gap: 6 }}>
         <span className={block.isError ? "bad-text" : "live-dot"} aria-hidden={!block.isError}>
           {block.isError ? "Network unreachable" : ""}

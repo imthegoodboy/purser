@@ -13,6 +13,7 @@ import { Messages } from "./pages/app/Messages";
 import { Overview } from "./pages/app/Overview";
 import { Payments } from "./pages/app/Payments";
 import { Receipt } from "./pages/app/Receipt";
+import { Status } from "./pages/app/Status";
 import { Home } from "./pages/Home";
 import { HowItWorks } from "./pages/HowItWorks";
 import { LinkAgent } from "./pages/app/LinkAgent";
@@ -87,6 +88,7 @@ const router = createBrowserRouter([
       { path: "/app/alerts", element: <Alerts /> },
       { path: "/app/approvals", element: <Approvals /> },
       { path: "/app/merchants", element: <Merchants /> },
+      { path: "/app/status", element: <Status /> },
       { path: "/app/payments/:intentId", element: <Receipt /> },
       { path: "/app/agent/:agent", element: <AgentDetail /> },
       { path: "/app/agents/:agent", element: <AgentDetail /> },
