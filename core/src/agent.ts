@@ -258,11 +258,11 @@ export class QoreGuardAgent {
         // run names the contract's rule (state has not changed: it reverted).
         reason = await this.simulate(data, valueWei).then(
           () => reason,
-          (e: Error) => `the QoreGuard contract refused it: ${e.message.replace(/^QoreGuard contract would refuse it: /, "")}`,
+          (e: Error) => e.message.replace(/^QoreGuard contract would refuse it: /, ""),
         );
       }
       const why = reason ?? x.vmError ?? "execution failed";
-      throw new ChainRefusal(why.startsWith("the QoreGuard") ? why : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
+      throw new ChainRefusal(/^the QoreGuard/i.test(why) ? why.replace(/^t/, "T") : `QoreChain refused it: ${why}`, undefined, "abstractaccount", res.txHash);
     }
     return { txHash: res.txHash, height: res.height, pqcVerified: hybridVerified(events), gasUsed: x?.gasUsed ?? 0n };
   }
@@ -273,7 +273,7 @@ export class QoreGuardAgent {
       await publicClient(this.net).call({ account: this.ownerEvm, to: this.guard.address, data, value: valueWei, gas: BigInt(EXEC_GAS) });
     } catch (e) {
       const why = decodeRevert((e as any)?.data ?? (e as any)?.cause?.data) ?? (e as Error).message.split("\n")[0];
-      throw new ChainRefusal(`QoreGuard contract would refuse it: ${why}`);
+      throw new ChainRefusal(/^the QoreGuard/i.test(why) ? why.replace(/^t/, "T") : `QoreGuard contract would refuse it: ${why}`);
     }
   }
 
@@ -351,14 +351,45 @@ function weiToUqorFloor(wei: bigint): bigint {
   }
 }
 
+const q = (wei: unknown) => formatQor(weiToUqorFloor(BigInt(wei as bigint)));
+
+/** QoreGuard's custom errors in plain words. */
+function explainGuardError(name: string, a: readonly unknown[]): string {
+  switch (name) {
+    case "DailyCapExceeded":
+      return `the QoreGuard contract refused it: ${a[0]} has ${q(BigInt(a[3] as bigint) > BigInt(a[1] as bigint) ? BigInt(a[3] as bigint) - BigInt(a[1] as bigint) : 0n)} left of its ${q(a[3])} daily limit today (asked ${q(a[2])})`;
+    case "PayeeNotAllowed":
+      return `the QoreGuard contract refused it: ${a[2]} is not on the owner's payee list`;
+    case "NoPolicy":
+      return "the QoreGuard contract refused it: the owner has not set a payee policy for this agent";
+    case "PolicyExpired":
+      return `the QoreGuard contract refused it: the owner's payee policy expired at ${new Date(Number(a[2]) * 1000).toISOString()}`;
+    case "IntentExpired":
+      return "the QoreGuard contract refused it: the signed payment intent expired";
+    case "IntentAlreadyUsed":
+      return "the QoreGuard contract refused it: this exact payment was already made";
+    case "RefAlreadyPaid":
+      return `the QoreGuard contract refused it: invoice ${a[1]} was already paid`;
+    case "InvalidPqcSignature":
+      return `the QoreGuard contract refused it: the ML-DSA-87 signature of ${a[0]} did not verify`;
+    case "PqcKeyNotRegistered":
+      return `the QoreGuard contract refused it: ${a[0]} has no ML-DSA-87 key registered on chain`;
+    case "CallerNotOwner":
+      return "the QoreGuard contract refused it: the intent names another owner";
+    case "TransferFailed":
+      return `the QoreGuard contract refused it: the payee ${a[0]} did not accept the transfer`;
+    default:
+      return `the QoreGuard contract refused it: ${name}(${a.map((x) => (typeof x === "bigint" ? x.toString() : String(x))).join(", ")})`;
+  }
+}
+
 /** Decode revert data from QoreGuard into a readable error, when possible. */
 export function decodeRevert(data: unknown): string | undefined {
   const hex = data instanceof Uint8Array ? bytesToHex(data) : typeof data === "string" ? data : undefined;
   if (!hex || hex === "0x" || !isHex(hex)) return undefined;
   try {
     const e = decodeErrorResult({ abi: QOREGUARD_ABI, data: hex as Hex });
-    const args = (e.args ?? []).map((a) => (typeof a === "bigint" ? a.toString() : String(a)));
-    return `${e.errorName}(${args.join(", ")})`;
+    return explainGuardError(e.errorName, (e.args ?? []) as readonly unknown[]);
   } catch {
     return `revert ${hex.slice(0, 10)}`;
   }
