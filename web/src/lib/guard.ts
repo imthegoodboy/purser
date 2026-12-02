@@ -51,6 +51,11 @@ export interface Policy {
   budget?: bigint;
   budgetUsed?: bigint;
   agentSpentToday?: bigint;
+  agentPaymentsToday?: bigint;
+  /** v2: payments above this (wei) need the owner's approval; 0 = never. */
+  approvalAbove?: bigint;
+  /** v2: payments per UTC day; 0 = no limit. */
+  maxPaymentsPerDay?: bigint;
 }
 
 /** What the owner signs besides the payees. v1 contracts use only validUntil. */
@@ -61,6 +66,10 @@ export interface PolicyTerms {
   agentDailyCap: bigint;
   /** wei, 0 = none */
   budget: bigint;
+  /** 0 = no limit */
+  maxPaymentsPerDay: bigint;
+  /** wei, 0 = never ask */
+  approvalAbove: bigint;
 }
 
 /** The dashboard gives the relayer 30 minutes to deliver a signed policy. */
@@ -102,7 +111,8 @@ export async function agentsOf(owner: Address): Promise<Address[]> {
 }
 
 export async function policyOf(owner: Address, agent: Address): Promise<Policy> {
-  const p = await read<Policy>("policyOf", [owner, agent]);
+  const p = await read<Policy & { terms?: Partial<PolicyTerms> }>("policyOf", [owner, agent]);
+  const big = (v: unknown) => (typeof v === "bigint" ? v : typeof v === "number" ? BigInt(v) : undefined);
   return {
     version: p.version,
     validUntil: p.validUntil,
@@ -110,10 +120,13 @@ export async function policyOf(owner: Address, agent: Address): Promise<Policy> 
     nativeTx: p.nativeTx,
     relayBy: p.relayBy,
     digest: p.digest,
-    agentDailyCap: p.agentDailyCap,
-    budget: p.budget,
     budgetUsed: p.budgetUsed,
     agentSpentToday: p.agentSpentToday,
+    agentPaymentsToday: big(p.agentPaymentsToday),
+    approvalAbove: big(p.approvalAbove ?? p.terms?.approvalAbove),
+    maxPaymentsPerDay: big(p.maxPaymentsPerDay ?? p.terms?.maxPaymentsPerDay),
+    agentDailyCap: p.agentDailyCap ?? p.terms?.agentDailyCap,
+    budget: p.budget ?? p.terms?.budget,
   };
 }
 
