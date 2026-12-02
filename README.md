@@ -6,7 +6,7 @@ account. The limits are enforced by QoreChain and by a contract, not by the agen
 server, and every instruction between you and the agent is signed with ML-DSA-87
 (FIPS 204), the post-quantum signature QoreChain uses.
 
-- **Dashboard:** {{APP_URL}}
+- **Dashboard:** https://qoreguard.vercel.app
 - **Demo video:** {{VIDEO_URL}}
 - **Contract:** `QoreGuard` at [`0xA279D4c67483cc04497E9A88834c9AF7614f91D5`](https://explore.qore.network/address/0xA279D4c67483cc04497E9A88834c9AF7614f91D5) on the QoreChain testnet (`qorechain-diana`, EVM 9800)
 - **Track:** Post-Quantum AI Agents · Build Before Q-Day Developer Fest
@@ -84,7 +84,7 @@ node mcp/dist/qoreguard.mjs link-code     # paste this in the dashboard
 
 ### 2. Owner side (QoreX wallet)
 
-Open {{APP_URL}}/app/link, connect QoreX, paste the link code, choose the limits and sign.
+Open https://qoreguard.vercel.app/app/link, connect QoreX, paste the link code, choose the limits and sign.
 Then add the payees the agent may pay and sign the policy.
 
 ### 3. Connect your AI client
@@ -108,6 +108,10 @@ Claude Code (from the repo folder, `.mcp.json` is included) or any MCP client:
 
 No AI client at hand? `pnpm --filter qoreguard-mcp demo` runs a scripted agent session
 through the same MCP protocol.
+
+**A real session:** [docs/AGENT_RUN.md](docs/AGENT_RUN.md) is an unscripted Claude Code run
+with only the QoreGuard tools: it read the owner's signed instruction, paid a live HTTP 402
+API 0.1 QOR on chain, returned the real forecast and left the owner a signed note.
 
 ## Repository
 
