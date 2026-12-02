@@ -7,6 +7,7 @@
  */
 import { searchTxs, type RestTx } from "./chain";
 import { GUARD } from "./config";
+import { PURSER_CONTRACTS } from "./contract";
 import { WEI_PER_UQOR } from "./format";
 import { base64ToBytes } from "./hybridTx";
 
@@ -20,8 +21,10 @@ export interface SessionExecution {
   /** Who it sent value to (0x for EVM, qor1 for Cosmos). */
   to: string;
   amountUqor: bigint;
-  /** A call to the QoreGuard contract (pay / postNote). */
+  /** A call to a Purser contract (pay / postNote, any deployment). */
   guarded: boolean;
+  /** The execution carried calldata (a contract call, not a plain transfer). */
+  hasData: boolean;
   /** The chain executed it (no abstractaccount_execution_failed for it). */
   success: boolean;
   reason?: string;
@@ -43,6 +46,11 @@ function cosmosAmount(raw: unknown): bigint {
   };
   return Array.isArray(raw) ? raw.reduce((sum: bigint, c) => sum + one(c), 0n) : one(raw);
 }
+
+const isPurser = (to: string) => {
+  const t = to.toLowerCase();
+  return (!!GUARD.address && t === GUARD.address.toLowerCase()) || PURSER_CONTRACTS.includes(t);
+};
 
 /** The session-key executions run as `owner` inside one transaction. */
 export function executionsIn(t: RestTx, owner: string): SessionExecution[] {
@@ -70,7 +78,8 @@ export function executionsIn(t: RestTx, owner: string): SessionExecution[] {
       scheme: String(m.scheme ?? ""),
       to,
       amountUqor,
-      guarded: !!GUARD.address && evm && to.toLowerCase() === GUARD.address.toLowerCase(),
+      guarded: evm && isPurser(to),
+      hasData: typeof m.data === "string" && m.data.length > 0,
       success: t.code === 0 && !fail,
       reason: fail?.reason ?? (t.code !== 0 ? t.raw_log : undefined),
       memo: t.tx.body.memo ?? "",

@@ -42,6 +42,12 @@ export const PROTOCOL = {
   decline: "purser:v1:decline:",
 };
 
+/** Every Purser deployment (v1 was QoreGuard): executions that call any of them went through Purser. */
+export const PURSER_CONTRACTS = [
+  "0xa279d4c67483cc04497e9a88834c9af7614f91d5", // v1 (QoreGuard)
+  "0x4e7ef853b02dc7b8ce4656f51ff5397b22e66637", // v2
+];
+
 export const LEGACY_PROTOCOL = { msg: "qoreguard:msg:", label: "qg:", linkPrefix: "qg1:", ruleId: "qoreguard" } as const;
 /** Memo prefixes the dashboard reads as owner → agent messages. */
 export const MESSAGE_PREFIXES = [...new Set([PROTOCOL.msg, "purser:msg:", LEGACY_PROTOCOL.msg])];

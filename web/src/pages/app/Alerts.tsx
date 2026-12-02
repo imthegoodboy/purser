@@ -59,7 +59,7 @@ function AlertList({ owner, readOnly }: OwnerCtx) {
         </span>
         <span className="row-meta">
           <span>
-            by <strong>{keyName(a)}</strong> ({a.lane === "evm" ? "plain EVM transfer" : "Cosmos transfer"})
+            by <strong>{keyName(a)}</strong> ({a.lane === "cosmos" ? "Cosmos transfer" : a.hasData ? "call to another contract" : "plain EVM transfer"})
           </span>
           <When date={a.time} />
           <a href={explorerTx(a.txHash)} target="_blank" rel="noreferrer">
