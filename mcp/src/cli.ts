@@ -12,14 +12,18 @@
  *   qoreguard check <tx hash>                             explain a transaction
  *   qoreguard mcp                                         run the MCP server on stdio
  *
- * Owner commands for testnet demos (sign with QOREGUARD_OWNER_MNEMONIC; in real
- * use the owner signs these in the QoreX wallet from the dashboard):
+ * Owner commands (testnet; sign with QOREGUARD_OWNER_MNEMONIC, a QoreX or SDK
+ * mnemonic). Current QoreX builds refuse spending-rule messages from websites,
+ * so linking, limits and revoking run here; policies and messages can also be
+ * signed in QoreX from the dashboard.
+ *   qoreguard owner keys                                  session keys on the account, alerts
  *   qoreguard owner link <code> --per-tx <QOR> --daily <QOR> [--hours 24]
+ *   qoreguard owner limits --per-tx <QOR> --daily <QOR>   change the chain caps
  *   qoreguard owner policy --payee <label>=<address>:<daily QOR> … [--days 7]
  *   qoreguard owner message <text…>
- *   qoreguard owner revoke
+ *   qoreguard owner revoke [--pubkey <hex>]
  */
-import { deriveUnifiedAccount } from "@qorechain/sdk";
+import { deriveUnifiedAccount, fetchAuthenticators } from "@qorechain/sdk";
 import { toFunctionSelector, type Address } from "viem";
 import {
   ChainRefusal,
@@ -31,6 +35,9 @@ import {
   guardAddress,
   linkAgent,
   makeLinkCode,
+  ownerFromMnemonic,
+  sessionExecutions,
+  updateLimits,
   messageAgent,
   networkFromEnv,
   ownerMessages,
@@ -76,10 +83,12 @@ async function agent() {
   return new QoreGuardAgent(net, requireGuard(), await loadKeys(f), f.owner);
 }
 
-async function ownerAccount() {
+/** The owner signer: QoreX layout or SDK layout, whichever matches the agent's owner. */
+async function ownerAccount(expected?: string | null) {
   const m = process.env.QOREGUARD_OWNER_MNEMONIC;
-  if (!m) throw new Error("set QOREGUARD_OWNER_MNEMONIC (testnet demo owner). Real owners sign in QoreX from the dashboard.");
-  return deriveUnifiedAccount(m.trim(), 0);
+  if (!m) throw new Error("set QOREGUARD_OWNER_MNEMONIC to the owner's testnet mnemonic (QoreX or SDK account); it is used only to sign, never stored");
+  const kind = process.env.QOREGUARD_OWNER_TYPE === "unified" ? "unified" : process.env.QOREGUARD_OWNER_TYPE === "qorex" ? "qorex" : undefined;
+  return ownerFromMnemonic(net, m, { expected: expected ?? (hasAgent() ? readAgentFile().owner : null), kind });
 }
 
 export function selectors() {
@@ -158,40 +167,52 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   async owner(argv) {
     const [sub, ...rest] = argv;
     const { pos, opt, one } = flags(rest);
-    const owner = await ownerAccount();
-    if (sub === "link") {
-      const code = parseLinkCode(pos[0] ?? "");
-      const tx = await linkAgent(
-        net,
-        owner,
-        code,
-        { perTxUqor: toUqor(one("per-tx") ?? "1"), dailyUqor: toUqor(one("daily") ?? "3"), hours: Number(one("hours") ?? "24") },
-        requireGuard(),
-        selectors(),
-      );
-      console.log(`agent ${code.agent} linked to ${owner.cosmos}\n  https://explore.qore.network/tx/${tx}`);
+    const code = sub === "link" ? parseLinkCode(pos[0] ?? "") : null;
+    const owner = await ownerAccount(one("owner") ?? code?.owner);
+    const tx = (h: string) => `https://explore.qore.network/tx/${h}`;
+    if (sub === "keys") {
+      const now = Date.now() / 1000;
+      const [auths, execs] = await Promise.all([fetchAuthenticators({ rest: net.rest, address: owner.address }).catch(() => []), sessionExecutions(net, owner.address, guardAddress(), 100).catch(() => [])]);
+      console.log(`session keys on ${owner.address} (${owner.kind === "qorex" ? "QoreX" : "SDK"} account)`);
+      if (!auths.length) console.log("  none");
+      for (const a of auths) {
+        const state = a.revoked ? "revoked" : Number(a.expiryUnix) <= now ? "expired" : "ACTIVE";
+        const outside = execs.filter((e) => e.pubkey.toLowerCase() === a.pubkeyHex.toLowerCase() && !e.guarded && e.success && e.amountUqor > 0n);
+        console.log(`  ${state.padEnd(7)} ${a.scheme} ${a.pubkeyHex.slice(0, 16)}…  ${a.label || "(no label)"}  expires ${new Date(Number(a.expiryUnix) * 1000).toISOString().slice(0, 16)}Z  may: ${a.permissions.join(",")}`);
+        if (outside.length) console.log(`          ! ${outside.length} transfer(s) outside QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}); revoke it if you did not expect them`);
+      }
+    } else if (sub === "link") {
+      const t = await linkAgent(net, owner, code!, { perTxUqor: toUqor(one("per-tx") ?? "1"), dailyUqor: toUqor(one("daily") ?? "3"), hours: Number(one("hours") ?? "24") }, requireGuard(), selectors());
+      console.log(`agent ${code!.agent} linked to ${owner.address}\n  ${tx(t)}`);
+    } else if (sub === "limits") {
+      const t = await updateLimits(net, owner, toUqor(one("per-tx") ?? ""), toUqor(one("daily") ?? ""), requireGuard(), selectors());
+      console.log(`chain limits set: ${one("per-tx")} QOR per payment, ${one("daily")} QOR per day (every agent key on the account)\n  ${tx(t)}`);
     } else if (sub === "policy") {
       const a = hasAgent() ? readAgentFile() : null;
-      const agentAddr = one("agent") ?? (a ? (await loadKeys(a)).identity.cosmos : null);
+      const keys = a ? await loadKeys(a) : null;
+      const agentAddr = one("agent") ?? keys?.identity.cosmos ?? null;
       if (!agentAddr) throw new Error("pass --agent <qor1…>");
+      // The relayer only delivers the owner's signed transaction; any hybrid account with gas works.
+      const relayer = keys?.identity ?? (owner.kind === "unified" ? await deriveUnifiedAccount(process.env.QOREGUARD_OWNER_MNEMONIC!.trim(), 0) : null);
+      if (!relayer) throw new Error("run this on the agent's machine (its identity relays the policy) or sign the policy in QoreX from the dashboard");
       const payees = (opt.payee ?? []).map((s) => {
         const m = s.match(/^([^=]{1,32})=([^:]+):(\d+(?:\.\d{1,6})?)$/);
         if (!m) throw new Error(`--payee must look like label=address:dailyQOR (got "${s}")`);
         return { label: m[1], payee: toEvm(m[2]), dailyCap: uqorToWei(toUqor(m[3])) };
       });
       const validUntil = BigInt(Math.floor(Date.now() / 1000) + Math.round(Number(one("days") ?? "7") * 86400));
-      const r = await setPolicy(net, owner, owner, requireGuard(), agentAddr, validUntil, payees);
+      const r = await setPolicy(net, owner, relayer, requireGuard(), agentAddr, validUntil, payees);
       console.log(`policy set: ${payees.length} payee(s), valid until ${new Date(Number(validUntil) * 1000).toISOString()}`);
-      console.log(`  owner's ML-DSA-87 signature: https://explore.qore.network/tx/${r.nativeTx}`);
-      console.log(`  verified on chain by setPolicy: https://explore.qore.network/tx/${r.evmTx} (gas ${r.gasUsed})`);
+      console.log(`  owner's ML-DSA-87 signature: ${tx(r.nativeTx)}`);
+      console.log(`  verified on chain by setPolicy: ${tx(r.evmTx)} (gas ${r.gasUsed})`);
     } else if (sub === "message") {
-      const tx = await messageAgent(net, owner, pos.join(" "));
-      console.log(`message signed and sent\n  https://explore.qore.network/tx/${tx}`);
+      const t = await messageAgent(net, owner, pos.join(" "));
+      console.log(`message signed and sent\n  ${tx(t)}`);
     } else if (sub === "revoke") {
       const pub = one("pubkey") ?? Buffer.from(sessionPublicKey(await loadKeys())).toString("hex");
-      const tx = await revokeAgent(net, owner, pub);
-      console.log(`agent session key revoked\n  https://explore.qore.network/tx/${tx}`);
-    } else throw new Error("owner subcommands: link, policy, message, revoke");
+      const t = await revokeAgent(net, owner, pub);
+      console.log(`session key ${pub.slice(0, 16)}… revoked\n  ${tx(t)}`);
+    } else throw new Error("owner subcommands: keys, link, limits, policy, message, revoke");
   },
 };
 
@@ -203,7 +224,7 @@ function help() {
   qoreguard pay <payee> <QOR> <purpose…> [--ref 0x…]
   qoreguard note <text…> | messages | check <tx hash>
   qoreguard mcp                                         run the MCP server (stdio)
-  qoreguard owner link|policy|message|revoke            testnet demo owner (QOREGUARD_OWNER_MNEMONIC)`;
+  qoreguard owner keys|link|limits|policy|message|revoke   owner commands (QOREGUARD_OWNER_MNEMONIC)`;
   console.log(doc);
 }
 
