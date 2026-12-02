@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { OwnerPage, SectionCard, type OwnerCtx } from "../../components/AppBits";
+import { agentTitle, OwnerPage, SectionCard, type OwnerCtx } from "../../components/AppBits";
 import { AgentCard } from "../../components/AgentCard";
-import { Empty, Icon, ICONS, LoadError, Note, Skeleton } from "../../components/Bits";
-import type { SessionKey } from "../../lib/agents";
+import { Empty, Icon, ICONS, LoadError, Note, Pill, Skeleton } from "../../components/Bits";
+import { useAppHref } from "../../components/Owner";
+import { STATUS_TEXT, STATUS_TONE, type SessionKey } from "../../lib/agents";
 import { explorerTx } from "../../lib/config";
 import { formatDateTime, fromUnix } from "../../lib/format";
 import { useAgentViews, useRefreshOwner, useToday } from "../../lib/queries";
@@ -29,15 +30,18 @@ export function Agents() {
 }
 
 function AgentList({ owner, readOnly }: OwnerCtx) {
+  const href = useAppHref();
   const { chain, agents } = useAgentViews(owner);
   const today = useToday(owner);
   const refresh = useRefreshOwner(owner);
   const [revoked, setRevoked] = useState<string>();
 
   const all = agents.data ?? [];
-  // Keys that name no agent and no longer work are history: list them compactly.
-  const past = all.filter((v) => !v.agent && (v.status === "expired" || v.status === "revoked"));
-  const views = all.filter((v) => !past.includes(v));
+  // Agents with a live session key get a full card; the rest fold away.
+  const views = all.filter((v) => v.activeKey);
+  const inactive = all.filter((v) => !v.activeKey && v.agent);
+  // Keys that name no agent and no longer work are history.
+  const past = all.filter((v) => !v.activeKey && !v.agent);
 
   return (
     <>
@@ -62,7 +66,7 @@ function AgentList({ owner, readOnly }: OwnerCtx) {
           <Skeleton height={56} />
           <Skeleton width="70%" height={14} />
         </div>
-      ) : views.length === 0 && past.length === 0 ? (
+      ) : views.length === 0 && inactive.length === 0 && past.length === 0 ? (
         <div className="card">
           <Empty icon={ICONS.bot} title="No agents linked to this account yet">
             <p>Install the Purser MCP server, print a link code and paste it here. Your agent gets a session key with limits you choose.</p>
@@ -80,6 +84,20 @@ function AgentList({ owner, readOnly }: OwnerCtx) {
         </div>
       ) : (
         <div className="agent-list">
+          {views.length === 0 && (
+            <div className="card">
+              <Empty icon={ICONS.bot} title="No agent can act right now">
+                <p>Every session key on this account is revoked or expired. Link a new key to use an agent again; its payee policy is kept.</p>
+                {!readOnly && (
+                  <span className="row">
+                    <Link className="btn sm" to="/app/link">
+                      Link an agent
+                    </Link>
+                  </span>
+                )}
+              </Empty>
+            </div>
+          )}
           {views.map((v) => (
             <AgentCard
               key={v.agent ?? v.keys[0]?.pubkeyHex}
@@ -94,6 +112,38 @@ function AgentList({ owner, readOnly }: OwnerCtx) {
               }}
             />
           ))}
+          {inactive.length > 0 && (
+            <SectionCard title="Inactive agents" sub="Their keys are revoked or expired; their policies and history stay on chain">
+              <ul className="rows">
+                {inactive.map((v) => {
+                  const last = v.keys[0];
+                  return (
+                    <li key={v.agent}>
+                      <Link className="row-item" to={href(`/app/agent/${v.agent}`)}>
+                        <span className="row-icon">
+                          <Icon d={ICONS.bot} size={18} />
+                        </span>
+                        <span className="row-main">
+                          <span className="row-title">{agentTitle(v)}</span>
+                          <span className="row-meta">
+                            <Pill tone={STATUS_TONE[v.status]}>{STATUS_TEXT[v.status]}</Pill>
+                            <span>{v.policy ? `Policy v${v.policy.version.toString()}, ${v.payees.length} payee${v.payees.length === 1 ? "" : "s"}` : "No policy"}</span>
+                            {last && <span>{last.revoked ? "Key revoked" : `Key expired ${formatDateTime(fromUnix(last.expiryUnix))}`}</span>}
+                            <span>
+                              {v.keys.length} key{v.keys.length === 1 ? "" : "s"}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="row-side">
+                          <Icon d={ICONS.chevronRight} size={18} />
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </SectionCard>
+          )}
           {past.length > 0 && <PastKeys keys={past.flatMap((v) => v.keys)} />}
         </div>
       )}
