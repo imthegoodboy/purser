@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, isRouteErrorResponse, Navigate, RouterProvider, useLocation, useRouteError } from "react-router-dom";
 import { AppLayout, SiteLayout } from "./components/Layout";
 import { WalletProvider } from "./components/Wallet";
-import { AgentPage } from "./pages/AgentPage";
+import { AgentDetail } from "./pages/app/AgentDetail";
 import { Agents } from "./pages/app/Agents";
 import { Overview } from "./pages/app/Overview";
 import { Home } from "./pages/Home";
@@ -74,7 +74,8 @@ const router = createBrowserRouter([
       { path: "/app", element: <Overview /> },
       { path: "/app/agents", element: <Agents /> },
       { path: "/app/link", element: <LinkAgent /> },
-      { path: "/app/agent/:agent", element: <AgentPage /> },
+      { path: "/app/agent/:agent", element: <AgentDetail /> },
+      { path: "/app/agents/:agent", element: <AgentDetail /> },
       { path: "/app/verify", element: <Verify /> },
     ],
   },
