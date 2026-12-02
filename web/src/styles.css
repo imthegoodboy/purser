@@ -2912,6 +2912,9 @@ a.agent-name:hover {
   .wallet-btn .addr-long {
     display: none;
   }
+  .code-block pre {
+    padding: 44px 14px 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

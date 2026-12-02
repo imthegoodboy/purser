@@ -7,6 +7,7 @@ import { WalletProvider } from "./components/Wallet";
 import { AgentPage } from "./pages/AgentPage";
 import { Console } from "./pages/Console";
 import { Home } from "./pages/Home";
+import { HowItWorks } from "./pages/HowItWorks";
 import { LinkAgent } from "./pages/LinkAgent";
 import { Mcp } from "./pages/Mcp";
 import { NotFound } from "./pages/NotFound";
@@ -57,6 +58,8 @@ const router = createBrowserRouter([
     errorElement: <Crash />,
     children: [
       { path: "/", element: <Home /> },
+      { path: "/how-it-works", element: <HowItWorks /> },
+      { path: "/security", element: <Redirect to="/how-it-works" /> },
       { path: "/mcp", element: <Mcp /> },
       { path: "/install", element: <Redirect to="/mcp" /> },
       { path: "/verify", element: <Redirect to="/app/verify" /> },
