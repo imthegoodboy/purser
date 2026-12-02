@@ -3,7 +3,7 @@
  * Testnet only. The file holds the ed25519 session key and the mnemonic of the
  * agent identity (a hybrid account that only ever holds gas money).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -34,9 +34,16 @@ export function readAgentFile(): AgentFile {
   return f;
 }
 
-function writeAgentFile(f: AgentFile) {
+/** Write to a temporary file and rename it over the old one: a crash never leaves half a key file. */
+function writeAgentFile(f: AgentFile, opts: { create?: boolean } = {}) {
   mkdirSync(home(), { recursive: true, mode: 0o700 });
-  writeFileSync(agentPath(), JSON.stringify(f, null, 2) + "\n", { mode: 0o600 });
+  const tmp = `${agentPath()}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(f, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+  if (opts.create && existsSync(agentPath())) {
+    unlinkSync(tmp);
+    throw new Error(`${agentPath()} already exists; refusing to overwrite agent keys`);
+  }
+  renameSync(tmp, agentPath());
   try {
     chmodSync(agentPath(), 0o600);
   } catch {
@@ -55,7 +62,7 @@ export function createAgent(owner: string | null, label: string): AgentFile {
     identityMnemonic: generateMnemonic(256),
     createdAt: new Date().toISOString(),
   };
-  writeAgentFile(f);
+  writeAgentFile(f, { create: true });
   return f;
 }
 
