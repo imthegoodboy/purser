@@ -36,7 +36,9 @@ export interface OwnerMessage {
 /** The owner's own QoreX-signed self-transfers whose memo carries an instruction. */
 export async function ownerMessages(net: Network, owner: string, limit = 10): Promise<OwnerMessage[]> {
   const addr = toQor(owner);
-  const q = encodeURIComponent(`message.sender='${addr}'`);
+  // Only plain transfers: every session-key execution also emits message.sender=<owner>,
+  // so without the action filter a busy agent would push the owner's instructions out of the page.
+  const q = encodeURIComponent(`message.sender='${addr}' AND message.action='/cosmos.bank.v1beta1.MsgSend'`);
   const page = await getJson<{ tx_responses?: any[] }>(net, `/cosmos/tx/v1beta1/txs?query=${q}&order_by=ORDER_BY_DESC&limit=50&pagination.limit=50`, { timeoutMs: 20_000 });
   const rows = (page?.tx_responses ?? []).filter((t) => {
     const memo: string = t?.tx?.body?.memo ?? "";
@@ -110,7 +112,15 @@ export async function registeredPqKey(net: Pick<Network, "rest">, address: strin
 }
 
 /** Sign any text with the agent identity (secp256k1 + ML-DSA-87, QoreSign format). */
+/**
+ * QoreGuard's own protocol messages ("qoreguard:pay:v1:0x…", "qoreguard:note:v1:0x…")
+ * use the same QoreSign bytes as free text, so free-text signing must never produce
+ * one: a tricked agent would otherwise hand out a valid payment or note signature.
+ */
+export const RESERVED_TEXT = /^\s*qoreguard:/i;
+
 export function signText(net: Pick<Network, "chainId">, identity: UnifiedAccount, text: string): MessageSignature {
+  if (RESERVED_TEXT.test(text)) throw new Error("refusing to sign text that starts with \"qoreguard:\": those are payment and note authorisations; use pay or send_note");
   const classicalKey = classicalKeyFromPrivate(hexToBytes(identity.privateKey.startsWith("0x") ? (identity.privateKey as `0x${string}`) : (`0x${identity.privateKey}` as `0x${string}`)), "eth_secp256k1");
   return signMessage({ chainId: net.chainId, signer: identity.cosmos, data: text, classicalKey, pqKey: identity.pqc });
 }
