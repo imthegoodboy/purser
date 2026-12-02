@@ -38,6 +38,7 @@ test("lists the Purser tools with schemas and instructions", async () => {
       "list_payments",
       "pay",
       "read_owner_messages",
+      "request_approval",
       "send_note",
       "sign_message",
       "verify_message",
@@ -80,5 +81,33 @@ test("rejects malformed arguments before doing anything", async () => {
     assert.equal(r.isError, true);
   } finally {
     await client.close();
+  }
+});
+
+test("serves the same tools over Streamable HTTP, localhost only", async () => {
+  const { spawn } = await import("node:child_process");
+  const { StreamableHTTPClientTransport } = await import("@modelcontextprotocol/sdk/client/streamableHttp.js");
+  const port = 40000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, [BIN, "mcp", "--http", "--port", String(port)], {
+    env: { ...(process.env as Record<string, string>), PURSER_HOME: mkdtempSync(join(tmpdir(), "pr-")) },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error("server did not start")), 15000);
+      child.stderr!.on("data", (d) => /on http:/.test(String(d)) && (clearTimeout(t), resolve()));
+    });
+    const client = new Client({ name: "purser-http-test", version: "0.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+    const { tools } = await client.listTools();
+    assert.ok(tools.some((t) => t.name === "pay") && tools.some((t) => t.name === "request_approval"));
+    const r: any = await client.callTool({ name: "check_transaction", arguments: { hash: "4DC00A81B818FE903134017E950051713237795EAF29D1F1F55640481F16F48C" } });
+    assert.match(r.content[0].text, /ML-DSA-87, verified by QoreChain/);
+    await client.close();
+    // A forged Host header (DNS rebinding) is refused.
+    const bad = await fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers: { host: "evil.example", "content-type": "application/json", accept: "application/json, text/event-stream" }, body: "{}" });
+    assert.notEqual(bad.status, 200);
+  } finally {
+    child.kill();
   }
 });
