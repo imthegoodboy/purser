@@ -99,3 +99,11 @@ test("contract errors decode into plain words", () => {
 test("splitTxRaw refuses bytes that are not a transaction", () => {
   assert.throws(() => splitTxRaw(new Uint8Array([1, 2, 3])));
 });
+
+test("free-text signing refuses QoreGuard protocol messages", async () => {
+  const { signText } = await import("../src/index.ts");
+  const identity = await deriveUnifiedAccount(generateMnemonic(), 0);
+  for (const t of ["qoreguard:pay:v1:0x" + "ab".repeat(32), "  QoreGuard:note:v1:0x00", "qoreguard:anything"]) assert.throws(() => signText(NETWORK, identity, t), /refusing to sign/, t);
+  const sig = signText(NETWORK, identity, "I am the agent of qor1h5d6…");
+  assert.equal(sig.signatureType, "ml-dsa-87-hybrid");
+});
