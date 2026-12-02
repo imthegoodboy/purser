@@ -82,6 +82,9 @@ async function refused(p: Promise<unknown>, re: RegExp, what: string) {
 const code = parseLinkCode(makeLinkCode(net, keys, owner.cosmos, "e2e agent"));
 log("owner links the session key: 1 QOR per payment, 20 QOR per day, 2 h, may call only Purser.pay", "linked", await linkAgent(net, ownerSigner, code, { perTxUqor: toUqor(1), dailyUqor: toUqor(20), hours: 2 }, guard, [PAY_SELECTOR]));
 
+// Whatever happens next, never leave this run's session key linked.
+let revoked = false;
+try {
 // 2. The agent's own scoped EVM window (target: Purser only).
 const w = await agent.ensureWindow();
 assert.ok(w.live && w.allowedTargets.map((a: string) => a.toLowerCase()).includes(guard.toLowerCase()));
@@ -180,7 +183,11 @@ log("owner messages the agent (QoreX-style signed transaction); read back verifi
 
 // 10. Kill switch.
 log("owner revokes the session key", "revoked", await revokeAgent(net, ownerSigner, Buffer.from(sk.publicKey).toString("hex")));
+revoked = true;
 await refused(agent.pay({ payee: "weather-api", amountUqor: toUqor("0.1"), purpose: "after revoke", skipChecks: true }), /revoked|not found|authenticator|refused|permission/i, "a payment after the revoke (QoreChain)");
 
 if (process.env.E2E_JSON) writeFileSync(process.env.E2E_JSON, JSON.stringify(record, null, 2));
 console.log("\nE2E OK");
+} finally {
+  if (!revoked) await revokeAgent(net, ownerSigner, Buffer.from(ed25519.getPublicKey(sessionKey)).toString("hex")).catch(() => undefined);
+}

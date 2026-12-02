@@ -83,7 +83,7 @@ export async function linkMessages(net: Network, code: LinkCode, limits: LinkLim
     permissions: ["evm"],
     expiryUnix: Math.floor(Date.now() / 1000) + Math.round(limits.hours * 3600),
     // "purser:0x<agent> <name>": lets the dashboard tie the session key to its agent identity.
-    label: `purser:${code.agentEvm} ${code.label || "Purser agent"}`.slice(0, 64),
+    label: `purser:${code.agentEvm} ${code.label || "Purser agent"}`.slice(0, Number(globalThis.process?.env?.PURSER_LABEL_MAX ?? 128)),
     spendingRules: rules as any,
   }) as EncodeObject[];
 }
