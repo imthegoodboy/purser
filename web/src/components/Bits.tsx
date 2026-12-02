@@ -208,7 +208,7 @@ const NOTE_ICON = { ok: ICONS.check, bad: ICONS.alert, warn: ICONS.alert, brand:
 
 export function Note({ tone, children, role, icon = true }: { tone?: "ok" | "bad" | "warn" | "brand"; children: ReactNode; role?: "alert" | "status"; icon?: boolean }) {
   return (
-    <div className={`note ${tone ?? ""}`} role={role}>
+    <div className={`note ${tone && tone !== "brand" ? tone : ""}`} role={role}>
       {icon && (
         <span className="note-icon">
           <Icon d={NOTE_ICON[tone ?? "brand"]} size={18} />
