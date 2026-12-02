@@ -5,6 +5,7 @@
  */
 import { getAddress, type Address, type Hex } from "viem";
 import { GUARD, LIMITS, NETWORK, SELECTORS } from "./config";
+import { LEGACY_PROTOCOL } from "./contract";
 import { evmToQor, qorToEvm } from "./address";
 import { searchTxs } from "./chain";
 import { nowUnix } from "./format";
@@ -98,7 +99,7 @@ export async function fetchOwnerChainState(owner: string): Promise<OwnerChainSta
     allowedEvmCalls: r.allowedEvmCalls,
   }));
   const activeRule = chainRules.find((r) => r.enabled);
-  return { keys, rules: chainRules, activeRule, guardRuleFirst: activeRule?.id === LIMITS.ruleId };
+  return { keys, rules: chainRules, activeRule, guardRuleFirst: activeRule?.id === LIMITS.ruleId || activeRule?.id === LEGACY_PROTOCOL.ruleId };
 }
 
 export const isKeyLive = (k: SessionKey, now = nowUnix()) => !k.revoked && k.expiryUnix > now;

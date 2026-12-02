@@ -27,12 +27,20 @@ export const TERM_FIELDS = new Set((abiInputs("policyMemo")[2]?.components ?? []
 export const HAS_APPROVALS = abiHas("recentRequests") && abiHas("requestOf");
 
 /**
- * Strings shared with the MCP server and the chain. v1 (QoreGuard) and v2
- * (Purser) differ; old v1 strings are still recognised when reading.
+ * Strings shared with the MCP server and the chain. Messages, labels, link
+ * codes and the rule id are Purser's; the policy memo is computed by the
+ * deployed contract (QoreGuard v1 or Purser v2). Old QoreGuard strings are
+ * still recognised when reading.
  */
-export const PROTOCOL = IS_V2
-  ? { msg: "purser:msg:", policy: "purser:v1:policy:", label: "purser:", linkPrefix: "pr1:", ruleId: "purser", approve: "purser:v1:approve:", decline: "purser:v1:decline:" }
-  : { msg: "qoreguard:msg:", policy: "qoreguard:v1:policy:", label: "qg:", linkPrefix: "qg1:", ruleId: "qoreguard", approve: "", decline: "" };
+export const PROTOCOL = {
+  msg: "purser:msg:",
+  policy: IS_V2 ? "purser:v1:policy:" : "qoreguard:v1:policy:",
+  label: "purser:",
+  linkPrefix: "pr1:",
+  ruleId: "purser",
+  approve: "purser:v1:approve:",
+  decline: "purser:v1:decline:",
+};
 
 export const LEGACY_PROTOCOL = { msg: "qoreguard:msg:", label: "qg:", linkPrefix: "qg1:", ruleId: "qoreguard" } as const;
 /** Memo prefixes the dashboard reads as owner → agent messages. */
@@ -46,7 +54,7 @@ export const BRAND = {
   name: "Purser",
   tagline: "A post-quantum wallet for AI agents",
   repo: "https://github.com/imthegoodboy/purser",
-  site: "https://purser.vercel.app",
+  site: "https://purser-wallet.vercel.app",
   mcpName: "purser",
   cli: "node mcp/dist/purser.mjs",
   homeEnv: "PURSER_HOME",
