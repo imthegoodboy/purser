@@ -4,12 +4,12 @@
  * policy the memo commits to (which the contract re-derives and checks).
  */
 import type { Address, Hex } from "viem";
-import type { PayeeRule } from "./guard";
+import type { PayeeRule, PolicyTerms } from "./guard";
 
 export interface PolicyRelayInput {
   owner: Address;
   agent: Address;
-  validUntil: bigint;
+  terms: PolicyTerms;
   payees: readonly PayeeRule[];
   txHash: string;
 }
@@ -38,10 +38,17 @@ export class RelayError extends Error {
   }
 }
 
+/** The body for POST /api/relay: `terms` for v2 relayers, `validUntil` top-level for v1 ones. */
 export const policyJson = (p: Omit<PolicyRelayInput, "txHash">) => ({
   owner: p.owner,
   agent: p.agent,
-  validUntil: p.validUntil.toString(),
+  validUntil: p.terms.validUntil.toString(),
+  terms: {
+    validUntil: p.terms.validUntil.toString(),
+    relayBy: p.terms.relayBy.toString(),
+    agentDailyCap: p.terms.agentDailyCap.toString(),
+    budget: p.terms.budget.toString(),
+  },
   payees: p.payees.map((x) => ({ payee: x.payee, dailyCap: x.dailyCap.toString(), label: x.label })),
 });
 
