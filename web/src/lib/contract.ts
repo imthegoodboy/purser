@@ -3,7 +3,7 @@
  * lands, the generated module becomes ../generated/purser (exporting PURSER):
  * change the import path below and nothing else.
  */
-import * as G from "../generated/qoreguard";
+import * as G from "../generated/purser";
 
 type Mod = typeof G;
 type Deployment = Mod extends { PURSER: infer P } ? P : Mod extends { QOREGUARD: infer Q } ? Q : never;
