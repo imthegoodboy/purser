@@ -66,18 +66,39 @@ async function withAccountLock<T>(address: string, fn: () => Promise<T>): Promis
   }
 }
 
-/** Parse "codespace: x, code: n" style details out of a CosmJS error message. */
-function refusalFrom(e: unknown): ChainRefusal {
+/** Submitted, but not seen in a block yet: NOT a refusal. Check before retrying. */
+export class TxPending extends Error {
+  constructor(
+    message: string,
+    readonly txHash?: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Sort a broadcast error: a CosmJS "submitted but not yet found" timeout is
+ * pending (it may still land), a CheckTx/DeliverTx failure is a refusal, and
+ * anything else (network, RPC) stays a plain error.
+ */
+function classify(e: unknown): Error {
   const msg = String((e as Error)?.message ?? e);
-  const code = Number(msg.match(/code[:= ]+(\d+)/i)?.[1] ?? NaN);
-  const codespace = msg.match(/codespace[:= ]+([a-z_]+)/i)?.[1];
-  return new ChainRefusal(msg, Number.isNaN(code) ? undefined : code, codespace);
+  const txHash = ((e as any)?.txId ?? (e as any)?.transactionHash ?? msg.match(/\b([0-9A-F]{64})\b/)?.[1]) as string | undefined;
+  if (/was submitted but was not yet found|not yet found on the chain|timed? ?out waiting/i.test(msg)) {
+    return new TxPending(`submitted${txHash ? ` as ${txHash}` : ""} but not confirmed yet`, txHash);
+  }
+  if (/code[:= ]+\d+|codespace|broadcasting transaction failed|failed to execute message|insufficient fee|insufficient funds|unauthorized|out of gas|spending limit|permission denied|signature verification failed/i.test(msg)) {
+    const code = Number(msg.match(/code[:= ]+(\d+)/i)?.[1] ?? NaN);
+    const codespace = msg.match(/codespace[:= ]+([a-z_]+)/i)?.[1];
+    return new ChainRefusal(msg, Number.isNaN(code) ? undefined : code, codespace, txHash);
+  }
+  return e instanceof Error ? e : new Error(msg);
 }
 
 export interface BroadcastOptions {
   memo?: string;
   mode?: "hybrid" | "classical";
-  /** Gas limit; when omitted the tx is simulated and padded. */
+  /** Gas limit. Defaults: 500k hybrid (a hybrid MsgSend uses ~190k, a link ~310k), 900k classical. */
   gas?: number;
 }
 
@@ -89,15 +110,7 @@ export async function broadcast(net: Network, account: UnifiedAccount, messages:
       for (let attempt = 0; ; attempt++) {
         const { accountNumber, sequence } = await accountSequence(net, account.cosmos);
         const req = { chainId: net.chainId, accountNumber, sequence, memo: opts.memo, messages };
-        let gas = opts.gas ?? 900_000;
-        if (!opts.gas) {
-          try {
-            const sim = await (signer as any).simulate?.(transport, req);
-            if (sim) gas = Math.max(200_000, Math.ceil(Number(sim) * 1.4));
-          } catch {
-            // Simulation is advisory; the generous default still lets the chain give the real answer.
-          }
-        }
+        const gas = opts.gas ?? ((opts.mode ?? "hybrid") === "classical" ? 900_000 : 500_000);
         const fee = { amount: [{ denom: "uqor", amount: String(Math.ceil(gas * GAS_PRICE_UQOR)) }], gas: String(gas) };
         try {
           const res: any = await signer.signAndBroadcast(transport as any, { ...req, fee });
@@ -112,9 +125,12 @@ export async function broadcast(net: Network, account: UnifiedAccount, messages:
           };
         } catch (e) {
           const msg = String((e as Error)?.message ?? e);
-          // A concurrent signer used the sequence: read it again once.
-          if (attempt < 2 && /account sequence mismatch|incorrect account sequence/i.test(msg)) continue;
-          throw refusalFrom(e);
+          // Another signer used the sequence (or the REST view lags): wait, read it again.
+          if (attempt < 2 && /account sequence mismatch|incorrect account sequence/i.test(msg)) {
+            await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+            continue;
+          }
+          throw classify(e);
         }
       }
     } finally {
