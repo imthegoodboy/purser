@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-/// @title IQoreGuard
-/// @notice The on-chain half of QoreGuard: an AI agent may spend from its
+/// @title IPurser
+/// @notice The on-chain half of Purser: an AI agent may spend from its
 /// owner's QoreChain account only through `pay`, and only when
 ///   1. the chain's x/abstractaccount session key allows it (per-payment and
 ///      daily caps, expiry, allowed contract + selector; enforced by QoreChain
@@ -14,7 +14,7 @@ pragma solidity 0.8.28;
 ///   3. the agent's own ML-DSA-87 key signed the exact payment intent
 ///      (QoreSign message format, verified here with pqcVerify).
 /// A forged classical (ed25519) session-key signature alone can move nothing.
-interface IQoreGuard {
+interface IPurser {
     /// One allowed payee and how much the agent may pay it per UTC day (wei).
     struct PayeeRule {
         address payee;
@@ -145,7 +145,7 @@ interface IQoreGuard {
     // ---- owner policy (ML-DSA-87 via a QoreX-signed native transaction) ----
 
     /// @notice The keccak256 the owner's memo commits to:
-    ///         memo = "qoreguard:v1:policy:0x" + hex(digest).
+    ///         memo = "purser:v1:policy:0x" + hex(digest).
     /// @param owner   The owner.
     /// @param agent   The agent.
     /// @param version The policy version the digest is for.
@@ -198,7 +198,7 @@ interface IQoreGuard {
     /// @return id The intent id.
     function intentId(PaymentIntent calldata p) external view returns (bytes32 id);
 
-    /// @notice The QoreSign `data` the agent signs: "qoreguard:pay:v1:0x" + hex(intentId).
+    /// @notice The QoreSign `data` the agent signs: "purser:pay:v1:0x" + hex(intentId).
     ///         The ML-DSA-87 key signs "qorechain-msg-v1|" + nativeChainId + "|" + data.
     /// @param p The intent.
     /// @return message The QoreSign data.
@@ -214,7 +214,7 @@ interface IQoreGuard {
     /// @return id The note id.
     function noteId(Note calldata n) external view returns (bytes32 id);
 
-    /// @notice "qoreguard:note:v1:0x" + hex(noteId), signed like intentMessage.
+    /// @notice "purser:note:v1:0x" + hex(noteId), signed like intentMessage.
     /// @param n The note.
     /// @return message The QoreSign data.
     function noteMessage(Note calldata n) external view returns (string memory message);

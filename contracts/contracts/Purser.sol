@@ -2,7 +2,7 @@
 pragma solidity 0.8.28;
 
 import {HybridTx} from "./HybridTx.sol";
-import {IQoreGuard} from "./IQoreGuard.sol";
+import {IPurser} from "./IPurser.sol";
 
 /// QoreChain PQC precompiles (active on the qorechain-diana testnet).
 interface IQorePQC {
@@ -17,7 +17,7 @@ interface IQorePQC {
         returns (bool registered, uint8 algorithmId, bytes memory pubkey);
 }
 
-/// @title QoreGuard: a wallet an AI agent can use but cannot abuse
+/// @title Purser: a post-quantum wallet for AI agents
 /// @notice Holds no funds. The owner's account calls `pay` (through
 ///         QoreChain's MsgExecuteEVM, authorised by the agent's chain session
 ///         key) with the exact amount as msg.value, and the contract forwards
@@ -25,7 +25,7 @@ interface IQorePQC {
 ///
 ///         - the owner's payee policy allows it. The owner sets the policy with
 ///           an ML-DSA-87 signature: a QoreX-signed native transaction whose
-///           memo is `qoreguard:v1:policy:0x<policyDigest>`, relayed by anyone
+///           memo is `purser:v1:policy:0x<policyDigest>`, relayed by anyone
 ///           to `setPolicy`. The contract rebuilds the bytes the owner's key
 ///           signed (`HybridTx`), reads the owner's registered key from the
 ///           `pqcKeyStatus` precompile and checks the signature with
@@ -41,7 +41,7 @@ interface IQorePQC {
 ///
 ///         There is no admin, no upgrade path, no receive or fallback: nothing
 ///         can change these rules after deployment.
-contract QoreGuard is IQoreGuard {
+contract Purser is IPurser {
     // ───────────────────────────── Types ─────────────────────────────
 
     /// Storage layout of a payment (one slot smaller than `Payment`).
@@ -117,27 +117,27 @@ contract QoreGuard is IQoreGuard {
     /// of the `abi.encode` it starts (this is not EIP-712: nothing is signed
     /// with an Ethereum key).
     bytes32 public constant POLICY_TYPEHASH = keccak256(
-        "QoreGuardPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,uint64 relayBy,uint128 agentDailyCap,uint128 budget,uint32 maxPaymentsPerDay,bytes32 payeesHash)"
+        "PurserPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,uint64 relayBy,uint128 agentDailyCap,uint128 budget,uint32 maxPaymentsPerDay,bytes32 payeesHash)"
     );
     bytes32 public constant INTENT_TYPEHASH = keccak256(
-        "QoreGuardPaymentIntent(uint256 chainId,address guard,address owner,address agent,address payee,uint256 amount,bytes32 ref,uint64 deadline,uint64 salt,bytes32 purposeHash)"
+        "PurserPaymentIntent(uint256 chainId,address guard,address owner,address agent,address payee,uint256 amount,bytes32 ref,uint64 deadline,uint64 salt,bytes32 purposeHash)"
     );
     bytes32 public constant NOTE_TYPEHASH = keccak256(
-        "QoreGuardNote(uint256 chainId,address guard,address owner,address agent,uint64 salt,bytes32 textHash)"
+        "PurserNote(uint256 chainId,address guard,address owner,address agent,uint64 salt,bytes32 textHash)"
     );
 
     /// QoreSign message domain (`MESSAGE_PQ_DOMAIN` of the qoresign library).
     bytes private constant MESSAGE_DOMAIN = "qorechain-msg-v1|";
-    bytes private constant POLICY_MEMO_PREFIX = "qoreguard:v1:policy:";
-    bytes private constant PAY_PREFIX = "qoreguard:pay:v1:";
-    bytes private constant NOTE_PREFIX = "qoreguard:note:v1:";
+    bytes private constant POLICY_MEMO_PREFIX = "purser:v1:policy:";
+    bytes private constant PAY_PREFIX = "purser:pay:v1:";
+    bytes private constant NOTE_PREFIX = "purser:note:v1:";
 
     uint256 private constant _UNLOCKED = 1;
     uint256 private constant _LOCKED = 2;
 
     // ──────────────────────────── Storage ────────────────────────────
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     string public nativeChainId;
 
     /// Each native transaction can authorise exactly one policy.
@@ -236,7 +236,7 @@ contract QoreGuard is IQoreGuard {
 
     // ───────────────────────── Owner policy ──────────────────────────
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function policyDigest(
         address owner,
         address agent,
@@ -262,7 +262,7 @@ contract QoreGuard is IQoreGuard {
         );
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev Uses the next version (current + 1): the memo is only valid until
     ///      another policy for this (owner, agent) lands.
     function policyMemo(address owner, address agent, PolicyTerms calldata terms, PayeeRule[] calldata payees)
@@ -274,7 +274,7 @@ contract QoreGuard is IQoreGuard {
         memo = string(_withHex(POLICY_MEMO_PREFIX, policyDigest(owner, agent, version, terms, payees)));
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev Enforces: owner and agent nonzero and distinct; relayBy not passed;
     ///      validUntil in the future; at most MAX_PAYEES payees, each nonzero,
     ///      not the owner, not the agent, not this contract, not repeated, with
@@ -331,7 +331,7 @@ contract QoreGuard is IQoreGuard {
 
     // ───────────────────────── Agent actions ─────────────────────────
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function intentId(PaymentIntent calldata p) public view returns (bytes32) {
         return keccak256(
             abi.encode(
@@ -350,12 +350,12 @@ contract QoreGuard is IQoreGuard {
         );
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function intentMessage(PaymentIntent calldata p) external view returns (string memory) {
         return string(_withHex(PAY_PREFIX, intentId(p)));
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev Enforces, in this order: p.owner == msg.sender; amount > 0 and
     ///      == msg.value; deadline not passed; purpose 1..140 bytes; a policy
     ///      for (owner, agent) that has not expired; payee in its current
@@ -424,19 +424,19 @@ contract QoreGuard is IQoreGuard {
         if (!ok) revert TransferFailed(payee, amount);
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function noteId(Note calldata n) public view returns (bytes32) {
         return keccak256(
             abi.encode(NOTE_TYPEHASH, block.chainid, address(this), n.owner, n.agent, n.salt, keccak256(bytes(n.text)))
         );
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function noteMessage(Note calldata n) external view returns (string memory) {
         return string(_withHex(NOTE_PREFIX, noteId(n)));
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev Enforces: n.owner == msg.sender; the agent has (or had) a policy
     ///      from this owner, expired or frozen ones included, so an agent can
     ///      still report after its policy ends; text 1..280 bytes; note id
@@ -483,7 +483,7 @@ contract QoreGuard is IQoreGuard {
         }
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev budgetUsed counts the current version; agentSpentToday and
     ///      agentPaymentsToday count the current UTC day (zero after rollover).
     function policyOf(address owner, address agent) external view returns (Policy memory policy) {
@@ -505,7 +505,7 @@ contract QoreGuard is IQoreGuard {
         }
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev Empty when no policy was ever set. Expired policies still list
     ///      their payees; check `policyOf(...).validUntil`.
     function payeesOf(address owner, address agent)
@@ -522,17 +522,17 @@ contract QoreGuard is IQoreGuard {
         }
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function agentsOf(address owner) external view returns (address[] memory) {
         return _agents[owner];
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function paymentCount(address owner) external view returns (uint256) {
         return _payments[owner].length;
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev `offset` counts from the newest payment; at most MAX_PAGE results.
     function recentPayments(address owner, uint256 offset, uint256 limit) external view returns (Payment[] memory out) {
         PaymentRecord[] storage all = _payments[owner];
@@ -553,12 +553,12 @@ contract QoreGuard is IQoreGuard {
         }
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function noteCount(address owner) external view returns (uint256) {
         return _notes[owner].length;
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     /// @dev `offset` counts from the newest note; at most MAX_PAGE results.
     function recentNotes(address owner, uint256 offset, uint256 limit) external view returns (NoteRecord[] memory out) {
         NoteRecord[] storage all = _notes[owner];
@@ -570,12 +570,12 @@ contract QoreGuard is IQoreGuard {
         }
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function intentUsed(bytes32 id) external view returns (bool) {
         return _intents[id].owner != address(0);
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function paymentForRef(address payee, bytes32 ref) external view returns (bytes32, uint256, address) {
         bytes32 id = _refPaidBy[payee][ref];
         if (id == bytes32(0)) return (bytes32(0), 0, address(0));
@@ -583,7 +583,7 @@ contract QoreGuard is IQoreGuard {
         return (id, _payments[rec.owner][rec.index].amount, rec.owner);
     }
 
-    /// @inheritdoc IQoreGuard
+    /// @inheritdoc IPurser
     function stats() external view returns (uint256 owners, uint256 payments, uint256 volume, uint256 notes) {
         return (_ownerTotal, _paymentTotal, _volume, _noteTotal);
     }

@@ -32,10 +32,10 @@ const SIG_BYTES = 4627;
 
 // The documented hash layouts (docs/CONTRACT.md), recomputed here independently.
 const POLICY_TYPE =
-  "QoreGuardPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,bytes32 payeesHash)";
+  "PurserPolicy(uint256 chainId,address guard,address owner,address agent,uint64 version,uint64 validUntil,bytes32 payeesHash)";
 const INTENT_TYPE =
-  "QoreGuardPaymentIntent(uint256 chainId,address guard,address owner,address agent,address payee,uint256 amount,bytes32 ref,uint64 deadline,uint64 salt,bytes32 purposeHash)";
-const NOTE_TYPE = "QoreGuardNote(uint256 chainId,address guard,address owner,address agent,uint64 salt,bytes32 textHash)";
+  "PurserPaymentIntent(uint256 chainId,address guard,address owner,address agent,address payee,uint256 amount,bytes32 ref,uint64 deadline,uint64 salt,bytes32 purposeHash)";
+const NOTE_TYPE = "PurserNote(uint256 chainId,address guard,address owner,address agent,uint64 salt,bytes32 textHash)";
 
 interface PayeeRule {
   payee: Address;
@@ -93,7 +93,7 @@ function payeesHash(payees: PayeeRule[]): Hex {
   );
 }
 
-describe("QoreGuard", async () => {
+describe("Purser", async () => {
   const { viem, networkHelpers } = await network.create();
   const publicClient = await viem.getPublicClient();
   const evmChainId = BigInt(await publicClient.getChainId());
@@ -134,7 +134,7 @@ describe("QoreGuard", async () => {
   const now = async () => BigInt(await networkHelpers.time.latest());
 
   async function deploy() {
-    return viem.deployContract("QoreGuard", [CHAIN_ID]);
+    return viem.deployContract("Purser", [CHAIN_ID]);
   }
   type Guard = Awaited<ReturnType<typeof deploy>>;
 
@@ -276,9 +276,9 @@ describe("QoreGuard", async () => {
     it("rejects a native chain id that could break the signed message format", async () => {
       const guard = await deploy(); // for the ABI
       for (const bad of ["", "qorechain|diana", "qorechain diana", "x".repeat(49)]) {
-        await viem.assertions.revertWithCustomError(viem.deployContract("QoreGuard", [bad]), guard, "InvalidNativeChainId");
+        await viem.assertions.revertWithCustomError(viem.deployContract("Purser", [bad]), guard, "InvalidNativeChainId");
       }
-      await viem.deployContract("QoreGuard", ["qorechain-vladi_1.0"]);
+      await viem.deployContract("Purser", ["qorechain-vladi_1.0"]);
     });
   });
 
@@ -327,7 +327,7 @@ describe("QoreGuard", async () => {
         ]),
       );
       assert.equal(await guard.read.policyDigest([A(owner), A(agent), 1n, validUntil, PAYEES]), digest);
-      assert.equal(await guard.read.policyMemo([A(owner), A(agent), validUntil, PAYEES]), `qoreguard:v1:policy:${digest}`);
+      assert.equal(await guard.read.policyMemo([A(owner), A(agent), validUntil, PAYEES]), `purser:v1:policy:${digest}`);
     });
 
     it("a relayer cannot change anything the owner signed", async () => {
@@ -691,7 +691,7 @@ describe("QoreGuard", async () => {
       const p = intent({ ref: keccak256(toBytes("order-7")), purpose: "Grüße, 1 query" });
       const id = intentIdOffchain(guard.address, p);
       assert.equal(await guard.read.intentId([p]), id);
-      assert.equal(await guard.read.intentMessage([p]), `qoreguard:pay:v1:${id}`);
+      assert.equal(await guard.read.intentMessage([p]), `purser:pay:v1:${id}`);
       // Every field is bound.
       for (const changed of [
         { ...p, owner: A(owner2) },
@@ -710,7 +710,7 @@ describe("QoreGuard", async () => {
     it("accepts a real QoreSign signature (@qorechain/qoresign signMessage) byte for byte", async () => {
       const { guard } = await ready();
       const p = intent({ purpose: "signed with qoresign" });
-      const data = `qoreguard:pay:v1:${intentIdOffchain(guard.address, p)}`;
+      const data = `purser:pay:v1:${intentIdOffchain(guard.address, p)}`;
       assert.equal(await guard.read.intentMessage([p]), data);
 
       const signature = signMessage({
@@ -988,7 +988,7 @@ describe("QoreGuard", async () => {
       ]);
     });
 
-    it("an intent signed for one QoreGuard deployment is worthless on another", async () => {
+    it("an intent signed for one Purser deployment is worthless on another", async () => {
       const { guard } = await ready();
       const { guard: other } = await ready();
       const p = intent();
@@ -1170,7 +1170,7 @@ describe("QoreGuard", async () => {
         ]),
       );
       assert.equal(await guard.read.noteId([n]), id);
-      const data = `qoreguard:note:v1:${id}`;
+      const data = `purser:note:v1:${id}`;
       assert.equal(await guard.read.noteMessage([n]), data);
 
       const signature = signMessage({
