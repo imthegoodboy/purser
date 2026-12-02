@@ -1,9 +1,9 @@
-// Bundle the CLI + MCP server into one file: node mcp/dist/qoreguard.mjs
+// Bundle the CLI + MCP server into one file: node mcp/dist/purser.mjs
 import { build } from "esbuild";
 import { chmodSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const out = fileURLToPath(new URL("../dist/qoreguard.mjs", import.meta.url));
+const out = fileURLToPath(new URL("../dist/purser.mjs", import.meta.url));
 await build({
   entryPoints: [fileURLToPath(new URL("../src/cli.ts", import.meta.url))],
   outfile: out,

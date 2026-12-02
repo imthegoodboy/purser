@@ -1,34 +1,34 @@
 /**
- * qoreguard: the agent's command line and MCP server.
+ * purser: the agent's command line and MCP server.
  *
- *   qoreguard init --owner <qor1…> [--label "my agent"]   create the agent's keys
- *   qoreguard whoami                                      addresses and key fingerprints
- *   qoreguard register                                    register the agent identity's ML-DSA-87 key (needs gas)
- *   qoreguard link-code                                   the code the owner pastes into the dashboard
- *   qoreguard status                                      limits, payees, problems
- *   qoreguard pay <payee> <QOR> <purpose…> [--ref 0x…] [--skip-checks]
- *   qoreguard note <text…>                                signed note to the owner
- *   qoreguard messages                                    the owner's signed instructions
- *   qoreguard check <tx hash>                             explain a transaction
- *   qoreguard mcp                                         run the MCP server on stdio
+ *   purser init --owner <qor1…> [--label "my agent"]   create the agent's keys
+ *   purser whoami                                      addresses and key fingerprints
+ *   purser register                                    register the agent identity's ML-DSA-87 key (needs gas)
+ *   purser link-code                                   the code the owner pastes into the dashboard
+ *   purser status                                      limits, payees, problems
+ *   purser pay <payee> <QOR> <purpose…> [--ref 0x…] [--skip-checks]
+ *   purser note <text…>                                signed note to the owner
+ *   purser messages                                    the owner's signed instructions
+ *   purser check <tx hash>                             explain a transaction
+ *   purser mcp                                         run the MCP server on stdio
  *
- * Owner commands (testnet; sign with QOREGUARD_OWNER_MNEMONIC, a QoreX or SDK
+ * Owner commands (testnet; sign with PURSER_OWNER_MNEMONIC, a QoreX or SDK
  * mnemonic). Current QoreX builds refuse spending-rule messages from websites,
  * so linking, limits and revoking run here; policies and messages can also be
  * signed in QoreX from the dashboard.
- *   qoreguard owner keys                                  session keys on the account, alerts
- *   qoreguard owner link <code> --per-tx <QOR> --daily <QOR> [--hours 24]
- *   qoreguard owner limits --per-tx <QOR> --daily <QOR>   change the chain caps
- *   qoreguard owner policy --payee <label>=<address>:<daily QOR> … [--days 7]
- *   qoreguard owner message <text…>
- *   qoreguard owner revoke [--pubkey <hex>]
+ *   purser owner keys                                  session keys on the account, alerts
+ *   purser owner link <code> --per-tx <QOR> --daily <QOR> [--hours 24]
+ *   purser owner limits --per-tx <QOR> --daily <QOR>   change the chain caps
+ *   purser owner policy --payee <label>=<address>:<daily QOR> … [--days 7]
+ *   purser owner message <text…>
+ *   purser owner revoke [--pubkey <hex>]
  */
 import { deriveUnifiedAccount, fetchAuthenticators } from "@qorechain/sdk";
 import { toFunctionSelector, type Address } from "viem";
 import {
   ChainRefusal,
   QOREGUARD_ABI,
-  QoreGuardAgent,
+  PurserAgent,
   checkTransaction,
   ensurePqcKey,
   formatQor,
@@ -49,7 +49,7 @@ import {
   toUqor,
   uqorToWei,
   balanceUqor,
-} from "@qoreguard/core";
+} from "@purser/core";
 import { agentPath, createAgent, hasAgent, loadKeys, readAgentFile, setOwner } from "./keystore.ts";
 import { messagesText, statusText, txText } from "./format.ts";
 import { runStdio } from "./server.ts";
@@ -73,21 +73,21 @@ function flags(argv: string[]) {
 
 function requireGuard(): Address {
   const a = guardAddress();
-  if (!a) throw new Error("the QoreGuard contract address is not configured (set QOREGUARD_ADDRESS)");
+  if (!a) throw new Error("the Purser contract address is not configured (set PURSER_ADDRESS)");
   return a;
 }
 
 async function agent() {
   const f = readAgentFile();
-  if (!f.owner) throw new Error('no owner set: run "qoreguard owner-address <qor1…>"');
-  return new QoreGuardAgent(net, requireGuard(), await loadKeys(f), f.owner);
+  if (!f.owner) throw new Error('no owner set: run "purser owner-address <qor1…>"');
+  return new PurserAgent(net, requireGuard(), await loadKeys(f), f.owner);
 }
 
 /** The owner signer: QoreX layout or SDK layout, whichever matches the agent's owner. */
 async function ownerAccount(expected?: string | null) {
-  const m = process.env.QOREGUARD_OWNER_MNEMONIC;
-  if (!m) throw new Error("set QOREGUARD_OWNER_MNEMONIC to the owner's testnet mnemonic (QoreX or SDK account); it is used only to sign, never stored");
-  const kind = process.env.QOREGUARD_OWNER_TYPE === "unified" ? "unified" : process.env.QOREGUARD_OWNER_TYPE === "qorex" ? "qorex" : undefined;
+  const m = process.env.PURSER_OWNER_MNEMONIC ?? process.env.QOREGUARD_OWNER_MNEMONIC;
+  if (!m) throw new Error("set PURSER_OWNER_MNEMONIC to the owner's testnet mnemonic (QoreX or SDK account); it is used only to sign, never stored");
+  const kind = process.env.PURSER_OWNER_TYPE === "unified" ? "unified" : process.env.PURSER_OWNER_TYPE === "qorex" ? "qorex" : undefined;
   return ownerFromMnemonic(net, m, { expected: expected ?? (hasAgent() ? readAgentFile().owner : null), kind });
 }
 
@@ -103,15 +103,15 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
     const { one } = flags(argv);
     const owner = one("owner") ?? null;
     if (owner) toEvm(owner);
-    const f = createAgent(owner, one("label") ?? "QoreGuard agent");
+    const f = createAgent(owner, one("label") ?? "Purser agent");
     const keys = await loadKeys(f);
     console.log(`Agent keys created in ${agentPath()} (testnet only; keep this file private).`);
     console.log(`  agent identity  ${keys.identity.cosmos}`);
     console.log(`  session key     ed25519 ${Buffer.from(sessionPublicKey(keys)).toString("hex").slice(0, 16)}…`);
     console.log(`\nNext:`);
     console.log(`  1. Send ~2 testnet QOR for fees to ${keys.identity.cosmos} (faucet: ${net.faucet})`);
-    console.log(`  2. qoreguard register`);
-    console.log(`  3. qoreguard link-code   and paste it at https://qoreguard.vercel.app/app/link`);
+    console.log(`  2. purser register`);
+    console.log(`  3. purser link-code   and paste it at https://purser-wallet.vercel.app/app/link`);
   },
   async "owner-address"(argv) {
     setOwner(argv[0]);
@@ -134,7 +134,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   async "link-code"(argv) {
     const f = readAgentFile();
     const owner = flags(argv).one("owner") ?? f.owner;
-    if (!owner) throw new Error("pass --owner <qor1…> or run qoreguard owner-address first");
+    if (!owner) throw new Error("pass --owner <qor1…> or run purser owner-address first");
     console.log(makeLinkCode(net, await loadKeys(f), owner, f.label));
   },
   async status() {
@@ -143,7 +143,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   async pay(argv) {
     const { pos, one } = flags(argv);
     const [payee, qor, ...purpose] = pos;
-    if (!payee || !qor || !purpose.length) throw new Error("usage: qoreguard pay <payee> <QOR> <purpose…>");
+    if (!payee || !qor || !purpose.length) throw new Error("usage: purser pay <payee> <QOR> <purpose…>");
     const r = await (await agent()).pay({ payee, amountUqor: toUqor(qor), purpose: purpose.join(" "), ref: one("ref") as any, skipChecks: one("skip-checks") === "true" });
     console.log(`PAID ${formatQor(r.amountUqor)} to ${r.payee} for "${r.purpose}"`);
     console.log(`  intent ${r.intentId} (ML-DSA-87 signed: "${r.signedMessage}")`);
@@ -155,7 +155,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
   },
   async messages() {
     const f = readAgentFile();
-    if (!f.owner) throw new Error('no owner set: run "qoreguard owner-address <qor1…>"');
+    if (!f.owner) throw new Error('no owner set: run "purser owner-address <qor1…>"');
     console.log(messagesText(await ownerMessages(net, f.owner, 10)));
   },
   async check(argv) {
@@ -179,7 +179,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
         const state = a.revoked ? "revoked" : Number(a.expiryUnix) <= now ? "expired" : "ACTIVE";
         const outside = execs.filter((e) => e.pubkey.toLowerCase() === a.pubkeyHex.toLowerCase() && !e.guarded && e.success && e.amountUqor > 0n);
         console.log(`  ${state.padEnd(7)} ${a.scheme} ${a.pubkeyHex.slice(0, 16)}…  ${a.label || "(no label)"}  expires ${new Date(Number(a.expiryUnix) * 1000).toISOString().slice(0, 16)}Z  may: ${a.permissions.join(",")}`);
-        if (outside.length) console.log(`          ! ${outside.length} transfer(s) outside QoreGuard (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}); revoke it if you did not expect them`);
+        if (outside.length) console.log(`          ! ${outside.length} transfer(s) outside Purser (${formatQor(outside.reduce((s, e) => s + e.amountUqor, 0n))}); revoke it if you did not expect them`);
       }
     } else if (sub === "link") {
       const t = await linkAgent(net, owner, code!, { perTxUqor: toUqor(one("per-tx") ?? "1"), dailyUqor: toUqor(one("daily") ?? "3"), hours: Number(one("hours") ?? "24") }, requireGuard(), selectors());
@@ -193,7 +193,7 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
       const agentAddr = one("agent") ?? keys?.identity.cosmos ?? null;
       if (!agentAddr) throw new Error("pass --agent <qor1…>");
       // The relayer only delivers the owner's signed transaction; any hybrid account with gas works.
-      const relayer = keys?.identity ?? (owner.kind === "unified" ? await deriveUnifiedAccount(process.env.QOREGUARD_OWNER_MNEMONIC!.trim(), 0) : null);
+      const relayer = keys?.identity ?? (owner.kind === "unified" ? await deriveUnifiedAccount((process.env.PURSER_OWNER_MNEMONIC ?? process.env.QOREGUARD_OWNER_MNEMONIC)!.trim(), 0) : null);
       if (!relayer) throw new Error("run this on the agent's machine (its identity relays the policy) or sign the policy in QoreX from the dashboard");
       const payees = (opt.payee ?? []).map((s) => {
         const m = s.match(/^([^=]{1,32})=([^:]+):(\d+(?:\.\d{1,6})?)$/);
@@ -217,14 +217,14 @@ const commands: Record<string, (argv: string[]) => Promise<void>> = {
 };
 
 function help() {
-  const doc = `qoreguard ${VERSION} — a post-quantum wallet for AI agents (QoreChain testnet)
+  const doc = `purser ${VERSION} — a post-quantum wallet for AI agents (QoreChain testnet)
 
-  qoreguard init --owner <qor1…> [--label "my agent"]   create the agent's keys
-  qoreguard whoami | register | link-code | status
-  qoreguard pay <payee> <QOR> <purpose…> [--ref 0x…]
-  qoreguard note <text…> | messages | check <tx hash>
-  qoreguard mcp                                         run the MCP server (stdio)
-  qoreguard owner keys|link|limits|policy|message|revoke   owner commands (QOREGUARD_OWNER_MNEMONIC)`;
+  purser init --owner <qor1…> [--label "my agent"]   create the agent's keys
+  purser whoami | register | link-code | status
+  purser pay <payee> <QOR> <purpose…> [--ref 0x…]
+  purser note <text…> | messages | check <tx hash>
+  purser mcp                                         run the MCP server (stdio)
+  purser owner keys|link|limits|policy|message|revoke   owner commands (PURSER_OWNER_MNEMONIC)`;
   console.log(doc);
 }
 

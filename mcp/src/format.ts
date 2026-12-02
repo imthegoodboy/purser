@@ -1,4 +1,4 @@
-import { addressUrl, formatQor, type GuardStatus, type OwnerMessage, type TxReport } from "@qoreguard/core";
+import { addressUrl, formatQor, type GuardStatus, type OwnerMessage, type TxReport } from "@purser/core";
 
 const when = (unix: number) => new Date(unix * 1000).toISOString().replace(".000Z", "Z");
 
@@ -26,7 +26,7 @@ export function statusText(st: GuardStatus): string {
       `Chain limits    per payment ${formatQor(st.chainRule.perTxUqor)}, per day ${formatQor(st.chainRule.dailyUqor)} (enforced by QoreChain for the whole account)`,
     );
   }
-  lines.push(`Paid today      ${formatQor(st.agentSpentTodayUqor)} by this agent; ${formatQor(st.spentTodayUqor)} by all agents of this owner (QoreGuard payments, UTC day)`);
+  lines.push(`Paid today      ${formatQor(st.agentSpentTodayUqor)} by this agent; ${formatQor(st.spentTodayUqor)} by all agents of this owner (Purser payments, UTC day)`);
   if (st.policy) {
     lines.push(`Payee policy    version ${st.policy.version}, valid until ${when(st.policy.validUntil)}${st.policy.expired ? " (EXPIRED)" : ""}, signed by the owner with ML-DSA-87`);
     if (!st.policy.payees.length) lines.push("  (no payees: the agent is frozen)");
@@ -46,7 +46,7 @@ export function statusText(st: GuardStatus): string {
 }
 
 export function messagesText(msgs: OwnerMessage[]): string {
-  if (!msgs.length) return "No instructions from the owner yet. (Owner instructions are QoreX-signed transactions with a memo starting with qoreguard:msg:.)";
+  if (!msgs.length) return "No instructions from the owner yet. (Owner instructions are QoreX-signed transactions with a memo starting with purser:msg:.)";
   return msgs
     .map(
       (m) =>
@@ -65,9 +65,9 @@ export function txText(r: TxReport): string {
   ];
   if (r.memo) lines.push(`  memo: ${r.memo}`);
   for (const [i, e] of r.executions.entries()) lines.push(`  agent execution ${i + 1}: ${e.success ? "succeeded" : `REFUSED by QoreChain: ${e.reason}`}`);
-  const g = r.qoreguard;
+  const g = r.purser;
   if (g) {
-    lines.push(`  QoreGuard ${g.kind}: owner ${g.owner}, agent ${g.agent}`);
+    lines.push(`  Purser ${g.kind}: owner ${g.owner}, agent ${g.agent}`);
     if (g.kind === "pay") lines.push(`    ${g.amount} to ${g.payee} for "${g.purpose}"`);
     else lines.push(`    note: "${g.text}"`);
     lines.push(`    agent's ML-DSA-87 signature over "${g.signedMessage}": ${g.agentSignatureValid ? "VALID (checked against the key registered on chain)" : "INVALID"}`);

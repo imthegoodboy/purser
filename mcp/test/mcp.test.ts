@@ -11,21 +11,21 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const BIN = fileURLToPath(new URL("../dist/qoreguard.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../dist/purser.mjs", import.meta.url));
 
 async function connect(env: Record<string, string> = {}) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [BIN, "mcp"],
-    env: { ...(process.env as Record<string, string>), QOREGUARD_HOME: mkdtempSync(join(tmpdir(), "qg-")), ...env },
+    env: { ...(process.env as Record<string, string>), PURSER_HOME: mkdtempSync(join(tmpdir(), "qg-")), ...env },
     stderr: "pipe",
   });
-  const client = new Client({ name: "qoreguard-test", version: "0.0.0" });
+  const client = new Client({ name: "purser-test", version: "0.0.0" });
   await client.connect(transport);
   return client;
 }
 
-test("lists the QoreGuard tools with schemas and instructions", async () => {
+test("lists the Purser tools with schemas and instructions", async () => {
   const client = await connect();
   try {
     const { tools } = await client.listTools();
@@ -67,7 +67,7 @@ test("without agent keys, wallet tools fail with a clear next step", async () =>
   try {
     const r: any = await client.callTool({ name: "guard_status", arguments: {} });
     assert.equal(r.isError, true);
-    assert.match(r.content[0].text, /qoreguard init/);
+    assert.match(r.content[0].text, /purser init/);
   } finally {
     await client.close();
   }

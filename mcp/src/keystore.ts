@@ -1,5 +1,5 @@
 /**
- * The agent's keys on disk: ~/.qoreguard/agent.json (QOREGUARD_HOME overrides).
+ * The agent's keys on disk: ~/.purser/agent.json (PURSER_HOME overrides).
  * Testnet only. The file holds the ed25519 session key and the mnemonic of the
  * agent identity (a hybrid account that only ever holds gas money).
  */
@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { deriveUnifiedAccount, generateMnemonic } from "@qorechain/sdk";
-import { toQor, type AgentKeys } from "@qoreguard/core";
+import { toQor, type AgentKeys } from "@purser/core";
 
 export interface AgentFile {
   v: 1;
@@ -20,7 +20,14 @@ export interface AgentFile {
   createdAt: string;
 }
 
-export const home = () => process.env.QOREGUARD_HOME ?? join(homedir(), ".qoreguard");
+/** ~/.purser, or the QoreGuard-era ~/.qoreguard when only that one exists. */
+export const home = () => {
+  const env = process.env.PURSER_HOME ?? process.env.QOREGUARD_HOME;
+  if (env) return env;
+  const now = join(homedir(), ".purser");
+  const legacy = join(homedir(), ".qoreguard");
+  return !existsSync(now) && existsSync(legacy) ? legacy : now;
+};
 export const agentPath = () => join(home(), "agent.json");
 
 export function hasAgent(): boolean {
@@ -28,7 +35,7 @@ export function hasAgent(): boolean {
 }
 
 export function readAgentFile(): AgentFile {
-  if (!hasAgent()) throw new Error(`no agent keys at ${agentPath()}: run "qoreguard init --owner <your qor1 address>" first`);
+  if (!hasAgent()) throw new Error(`no agent keys at ${agentPath()}: run "purser init --owner <your qor1 address>" first`);
   const f = JSON.parse(readFileSync(agentPath(), "utf8")) as AgentFile;
   if (f.v !== 1 || !/^[0-9a-f]{64}$/.test(f.sessionKey) || !f.identityMnemonic) throw new Error(`${agentPath()} is damaged`);
   return f;

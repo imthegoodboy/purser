@@ -1,22 +1,22 @@
 import { fileURLToPath } from "node:url";
 /**
- * A scripted agent session: drives the QoreGuard MCP server over stdio with
+ * A scripted agent session: drives the Purser MCP server over stdio with
  * the official MCP client, exactly as an AI client would, and prints each tool
- * call and answer. Uses the agent keys in QOREGUARD_HOME (default ~/.qoreguard).
+ * call and answer. Uses the agent keys in PURSER_HOME (default ~/.purser).
  *
- *   pnpm --filter qoreguard-mcp demo [forecast URL]
+ *   pnpm --filter purser-mcp demo [forecast URL]
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-const BIN = fileURLToPath(new URL("../dist/qoreguard.mjs", import.meta.url));
-const FORECAST = process.argv[2] ?? "https://qoreguard.vercel.app/api/demo/forecast?city=Berlin";
+const BIN = fileURLToPath(new URL("../dist/purser.mjs", import.meta.url));
+const FORECAST = process.argv[2] ?? "https://purser-wallet.vercel.app/api/demo/forecast?city=Berlin";
 const slow = (ms: number) => new Promise((r) => setTimeout(r, Number(process.env.DEMO_PAUSE ?? "1") * ms));
 
 const c = { dim: "\x1b[2m", bold: "\x1b[1m", cyan: "\x1b[36m", green: "\x1b[32m", red: "\x1b[31m", reset: "\x1b[0m" };
 const say = (who: string, text: string) => console.log(`\n${c.bold}${who}${c.reset} ${text}`);
 
-const client = new Client({ name: "qoreguard-demo-agent", version: "0.1.0" });
+const client = new Client({ name: "purser-demo-agent", version: "0.1.0" });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [BIN, "mcp"], env: process.env as Record<string, string>, stderr: "ignore" }));
 
 async function call(name: string, args: Record<string, unknown> = {}) {
