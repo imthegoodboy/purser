@@ -3,8 +3,9 @@ import type { Address } from "viem";
 import { parseParty } from "../lib/address";
 import { nativeBalance, pqcKeyStatus, waitForNativeTx } from "../lib/chain";
 import { explorerTx, GUARD, LIMITS, MEMO, NETWORK } from "../lib/config";
+import { contractErrorText } from "../lib/errors";
 import { byteLength, errorText, formatDate, formatQor, fromUnix, parseQor, qorInput, uqorToWei, weiToUqor } from "../lib/format";
-import { policyMemo, type PayeeRule } from "../lib/guard";
+import { GUARD_V2, policyMemo, RELAY_WINDOW_S, type PayeeRule, type Policy, type PolicyTerms } from "../lib/guard";
 import { assertAccount, signMemo, WalletError } from "../lib/qorex";
 import { relayerHealth, relayPolicy, RelayError, type RelayResult } from "../lib/relayClient";
 import { Icon, ICONS, Note, Steps, type StepState } from "./Bits";
@@ -40,11 +41,20 @@ const endOfDay = (s: string) => {
 
 const MIN_FEE_BALANCE = 50_000n;
 
+/** An optional QOR amount: "" is 0 (no limit). */
+const optionalQor = (s: string): { value?: bigint; error?: string } => {
+  if (!s.trim()) return { value: 0n };
+  const v = parseQor(s);
+  if (v === undefined) return { error: "A QOR amount, up to 6 decimals." };
+  return { value: v };
+};
+
 export function PolicyEditor({
   owner,
   ownerEvm,
   agent,
   current,
+  currentPolicy,
   currentValidUntil,
   onSaved,
   readOnly,
@@ -53,20 +63,22 @@ export function PolicyEditor({
   ownerEvm: Address;
   agent: Address;
   current: PayeeRule[];
+  currentPolicy?: Policy;
   currentValidUntil?: bigint;
   onSaved: (r: RelayResult) => void;
   readOnly?: boolean;
 }) {
   const [rows, setRows] = useState<Row[]>(() =>
-    current.length
-      ? current.map((p) => ({ id: nextId++, address: p.payee, label: p.label, cap: qorInput(weiToUqor(p.dailyCap)) }))
-      : [emptyRow()],
+    current.length ? current.map((p) => ({ id: nextId++, address: p.payee, label: p.label, cap: qorInput(weiToUqor(p.dailyCap)) })) : [emptyRow()],
   );
-  const defaultUntil = currentValidUntil && Number(currentValidUntil) * 1000 > Date.now() ? fromUnix(currentValidUntil) : new Date(Date.now() + 30 * 86_400_000);
+  const prevUntil = currentPolicy?.validUntil ?? currentValidUntil;
+  const defaultUntil = prevUntil && Number(prevUntil) * 1000 > Date.now() ? fromUnix(prevUntil) : new Date(Date.now() + 30 * 86_400_000);
   const [until, setUntil] = useState(dateInput(defaultUntil));
+  const [agentCap, setAgentCap] = useState(currentPolicy?.agentDailyCap ? qorInput(weiToUqor(currentPolicy.agentDailyCap)) : "");
+  const [budget, setBudget] = useState(currentPolicy?.budget ? qorInput(weiToUqor(currentPolicy.budget)) : "");
   const [touched, setTouched] = useState(false);
   const [run, setRun] = useState<RunState>({ phase: "idle" });
-  const [signed, setSigned] = useState<{ txHash: string; payees: PayeeRule[]; validUntil: bigint }>();
+  const [signed, setSigned] = useState<{ txHash: string; payees: PayeeRule[]; terms: PolicyTerms }>();
 
   const checked = useMemo(() => {
     const seen = new Set<string>();
@@ -76,8 +88,7 @@ export function PolicyEditor({
       if (!r.address.trim()) errors.address = "Enter the payee’s address.";
       else if (!party) errors.address = "Not a 0x or qor1 address.";
       else if (party.evm === ownerEvm) errors.address = "This is your own address.";
-      else if (party.evm === agent) errors.address = "This is the agent itself.";
-      else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the QoreGuard contract itself.";
+      else if (party.evm === agent) errors.address = "A payee cannot be the agent itself.";
       else if (GUARD.address && party.evm === GUARD.address) errors.address = "This is the QoreGuard contract itself.";
       else if (seen.has(party.evm)) errors.address = "This payee is listed twice.";
       if (party) seen.add(party.evm);
@@ -94,31 +105,36 @@ export function PolicyEditor({
 
   const validUntil = until ? endOfDay(until) : 0;
   const untilError = !until ? "Choose an end date." : validUntil <= Date.now() / 1000 ? "Choose a date in the future." : undefined;
-  const formOk = checked.every((c) => c.ok) && !untilError;
+  const agentCapParsed = optionalQor(agentCap);
+  const budgetParsed = optionalQor(budget);
+  const termsOk = !GUARD_V2 || (!agentCapParsed.error && !budgetParsed.error);
+  const formOk = checked.every((c) => c.ok) && !untilError && termsOk;
   const busy = !["idle", "done", "failed"].includes(run.phase);
 
-  const payees: PayeeRule[] = checked
-    .filter((c) => c.ok)
-    .map((c) => ({ payee: c.party!.evm, label: c.row.label.trim(), dailyCap: uqorToWei(c.cap!) }));
+  const payees: PayeeRule[] = checked.filter((c) => c.ok).map((c) => ({ payee: c.party!.evm, label: c.row.label.trim(), dailyCap: uqorToWei(c.cap!) }));
+  const agentCapU = GUARD_V2 ? (agentCapParsed.value ?? 0n) : 0n;
+  const budgetU = GUARD_V2 ? (budgetParsed.value ?? 0n) : 0n;
 
   const update = (id: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
-  async function relay(txHash: string, p: PayeeRule[], vu: bigint) {
+  async function relay(txHash: string, p: PayeeRule[], terms: PolicyTerms) {
     setRun({ phase: "relaying", txHash });
     try {
-      const result = await relayPolicy({ owner: ownerEvm, agent, validUntil: vu, payees: p, txHash });
+      const result = await relayPolicy({ owner: ownerEvm, agent, terms, payees: p, txHash });
       setRun({ phase: "done", txHash, result });
       setSigned(undefined);
       onSaved(result);
     } catch (err) {
-      setRun({ phase: "failed", failedAt: "relaying", txHash, error: errorText(err), code: err instanceof RelayError ? err.code : undefined });
+      const code = err instanceof RelayError ? err.code : undefined;
+      setRun({ phase: "failed", failedAt: "relaying", txHash, error: contractErrorText(code) ?? errorText(err), code });
     }
   }
 
   async function save() {
     setTouched(true);
     if (!formOk || !GUARD.address) return;
-    const vu = BigInt(validUntil);
+    const now = Math.floor(Date.now() / 1000);
+    const terms: PolicyTerms = { validUntil: BigInt(validUntil), relayBy: BigInt(now + RELAY_WINDOW_S), agentDailyCap: uqorToWei(agentCapU), budget: uqorToWei(budgetU) };
     const p = payees;
     setRun({ phase: "checking" });
     try {
@@ -134,10 +150,10 @@ export function PolicyEditor({
     let memo: string;
     try {
       setRun({ phase: "memo" });
-      memo = await policyMemo(ownerEvm, agent, vu, p);
+      memo = await policyMemo(ownerEvm, agent, terms, p);
       if (!memo.startsWith(MEMO.policy)) throw new Error("The contract returned an unexpected memo.");
     } catch (err) {
-      setRun({ phase: "failed", failedAt: "memo", error: `The contract could not prepare this policy: ${errorText(err)}` });
+      setRun({ phase: "failed", failedAt: "memo", error: `The contract could not prepare this policy: ${contractErrorText(errorText(err)) ?? errorText(err)}` });
       return;
     }
     let txHash: string;
@@ -148,7 +164,7 @@ export function PolicyEditor({
       setRun({ phase: "failed", failedAt: "wallet", error: errorText(err), code: err instanceof WalletError ? err.code : undefined });
       return;
     }
-    setSigned({ txHash, payees: p, validUntil: vu });
+    setSigned({ txHash, payees: p, terms });
     try {
       setRun({ phase: "including", txHash });
       const tx = await waitForNativeTx(txHash, 60_000);
@@ -157,7 +173,7 @@ export function PolicyEditor({
       setRun({ phase: "failed", failedAt: "including", txHash, error: errorText(err) });
       return;
     }
-    await relay(txHash, p, vu);
+    await relay(txHash, p, terms);
   }
 
   const order: Phase[] = ["memo", "wallet", "including", "relaying"];
@@ -165,144 +181,182 @@ export function PolicyEditor({
   const idx = run.phase === "done" ? order.length : order.indexOf(at);
   const stepState = (i: number): StepState => (run.phase === "failed" && i === idx ? "failed" : i < idx ? "done" : i === idx ? "active" : "pending");
 
+  const summary = (() => {
+    const who =
+      payees.length === 0
+        ? "Your agent may pay nobody."
+        : `Your agent may pay only ${payees.map((p) => `${p.label} (up to ${formatQor(weiToUqor(p.dailyCap))} a day)`).join(", ")}.`;
+    const extra: string[] = [];
+    if (GUARD_V2 && agentCapU > 0n) extra.push(`At most ${formatQor(agentCapU)} a day across all payees.`);
+    if (GUARD_V2 && budgetU > 0n) extra.push(`At most ${formatQor(budgetU)} in total under this policy.`);
+    return `${who} ${extra.join(" ")} Until ${formatDate(new Date(validUntil * 1000))}.`;
+  })();
+
+  if (readOnly) return null;
+
   return (
     <div className="stack">
-      {!readOnly && (
-        <>
-          <div className="payee-head" aria-hidden>
-            <span>Payee address</span>
-            <span>Name</span>
-            <span>Daily cap</span>
-            <span />
-          </div>
-          <div className="payee-rows">
-            {checked.map(({ row, errors }, i) => (
-              <div className="payee-row" key={row.id}>
-                <div className="field payee-address">
-                  <label className="visually-hidden-sm" htmlFor={`payee-${row.id}`}>
-                    Payee {i + 1} address
-                  </label>
-                  <input
-                    id={`payee-${row.id}`}
-                    className="input mono"
-                    placeholder="0x… or qor1…"
-                    value={row.address}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-label={`Payee ${i + 1} address`}
-                    aria-invalid={touched && !!errors.address}
-                    onChange={(e) => update(row.id, { address: e.target.value })}
-                    disabled={busy}
-                  />
-                  {touched && errors.address && <span className="error">{errors.address}</span>}
-                </div>
-                <div className="field">
-                  <label className="visually-hidden-sm" htmlFor={`label-${row.id}`}>
-                    Name
-                  </label>
-                  <input
-                    id={`label-${row.id}`}
-                    className="input"
-                    placeholder="Weather API"
-                    value={row.label}
-                    aria-label={`Payee ${i + 1} name`}
-                    aria-invalid={touched && !!errors.label}
-                    onChange={(e) => update(row.id, { label: e.target.value })}
-                    disabled={busy}
-                  />
-                  {touched && errors.label && <span className="error">{errors.label}</span>}
-                </div>
-                <div className="field">
-                  <label className="visually-hidden-sm" htmlFor={`cap-${row.id}`}>
-                    Daily cap
-                  </label>
-                  <div className="input-affix">
-                    <input
-                      id={`cap-${row.id}`}
-                      className="input num"
-                      inputMode="decimal"
-                      placeholder="1"
-                      value={row.cap}
-                      aria-label={`Payee ${i + 1} daily cap in QOR`}
-                      aria-invalid={touched && !!errors.cap}
-                      onChange={(e) => update(row.id, { cap: e.target.value })}
-                      disabled={busy}
-                    />
-                    <span className="affix">QOR</span>
-                  </div>
-                  {touched && errors.cap && <span className="error">{errors.cap}</span>}
-                </div>
-                <button
-                  className="btn secondary remove"
-                  type="button"
-                  aria-label={`Remove payee ${i + 1}`}
-                  title="Remove"
-                  onClick={() => setRows((rs) => rs.filter((r) => r.id !== row.id))}
-                  disabled={busy}
-                >
-                  <Icon d={ICONS.trash} size={16} />
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="row between">
-            <button
-              className="btn secondary small"
-              type="button"
-              onClick={() => setRows((rs) => [...rs, emptyRow()])}
-              disabled={busy || rows.length >= LIMITS.maxPayees}
-            >
-              <Icon d={ICONS.plus} size={16} />
-              Add payee
-            </button>
-            <span className="xs faint">
-              {rows.length} of {LIMITS.maxPayees} payees
-            </span>
-          </div>
-          <div className="field" style={{ maxWidth: 320 }}>
-            <label htmlFor="valid-until">Policy valid until</label>
-            <input
-              id="valid-until"
-              type="date"
-              className="input"
-              value={until}
-              min={dateInput(new Date())}
-              aria-invalid={touched && !!untilError}
-              onChange={(e) => setUntil(e.target.value)}
-              disabled={busy}
-            />
-            <span className="hint">The agent cannot pay anyone after the end of this day.</span>
-            {touched && untilError && <span className="error">{untilError}</span>}
-          </div>
-
-          {rows.length === 0 && (
-            <Note tone="warn">An empty payee list freezes the agent: it will not be able to pay anyone until you set a new policy.</Note>
-          )}
-
-          {formOk && (
-            <div className="note brand">
-              <div className="note-body">
-                <strong>What you are about to sign</strong>
-                <span>
-                  {payees.length === 0
-                    ? "The agent may pay nobody."
-                    : `The agent may pay only ${payees.map((p) => `${p.label} (up to ${formatQor(weiToUqor(p.dailyCap))} a day)`).join(", ")}`}
-                  , until {formatDate(new Date(validUntil * 1000))}. This replaces the agent’s current policy. QoreX signs it with your ML-DSA-87
-                  key as a 1 uqor transfer to yourself; the contract verifies that signature before storing the policy.
-                </span>
-              </div>
+      <div className="payee-head" aria-hidden>
+        <span>Payee address</span>
+        <span>Name</span>
+        <span>Daily cap</span>
+        <span />
+      </div>
+      <div className="payee-rows">
+        {checked.map(({ row, errors }, i) => (
+          <div className="payee-row" key={row.id}>
+            <div className="field payee-address">
+              <label className="sr-label" htmlFor={`payee-${row.id}`}>
+                Payee {i + 1} address
+              </label>
+              <input
+                id={`payee-${row.id}`}
+                className="input mono"
+                placeholder="0x… or qor1…"
+                value={row.address}
+                spellCheck={false}
+                autoComplete="off"
+                aria-label={`Payee ${i + 1} address`}
+                aria-invalid={touched && !!errors.address}
+                onChange={(e) => update(row.id, { address: e.target.value })}
+                disabled={busy}
+              />
+              {touched && errors.address && <span className="error">{errors.address}</span>}
             </div>
-          )}
-
-          <div className="row">
-            <button className="btn" onClick={() => void save()} disabled={busy || !GUARD.address}>
-              {busy && <span className="spinner" aria-hidden />}
-              {busy ? "Saving…" : "Sign policy in QoreX"}
+            <div className="field">
+              <label className="sr-label" htmlFor={`label-${row.id}`}>
+                Name
+              </label>
+              <input
+                id={`label-${row.id}`}
+                className="input"
+                placeholder="Weather API"
+                value={row.label}
+                aria-label={`Payee ${i + 1} name`}
+                aria-invalid={touched && !!errors.label}
+                onChange={(e) => update(row.id, { label: e.target.value })}
+                disabled={busy}
+              />
+              {touched && errors.label && <span className="error">{errors.label}</span>}
+            </div>
+            <div className="field">
+              <label className="sr-label" htmlFor={`cap-${row.id}`}>
+                Daily cap
+              </label>
+              <div className="input-group">
+                <input
+                  id={`cap-${row.id}`}
+                  className="input num"
+                  inputMode="decimal"
+                  placeholder="1"
+                  value={row.cap}
+                  aria-label={`Payee ${i + 1} daily cap in QOR`}
+                  aria-invalid={touched && !!errors.cap}
+                  onChange={(e) => update(row.id, { cap: e.target.value })}
+                  disabled={busy}
+                />
+                <span className="affix">QOR</span>
+              </div>
+              {touched && errors.cap && <span className="error">{errors.cap}</span>}
+            </div>
+            <button
+              className="btn secondary remove"
+              type="button"
+              aria-label={`Remove payee ${i + 1}`}
+              title="Remove payee"
+              onClick={() => setRows((rs) => rs.filter((r) => r.id !== row.id))}
+              disabled={busy}
+            >
+              <Icon d={ICONS.trash} size={16} />
             </button>
-            {!GUARD.address && <span className="small muted">Available once the QoreGuard contract is deployed.</span>}
           </div>
-        </>
+        ))}
+      </div>
+      <div className="row between">
+        <button className="btn secondary sm" type="button" onClick={() => setRows((rs) => [...rs, emptyRow()])} disabled={busy || rows.length >= LIMITS.maxPayees}>
+          <Icon d={ICONS.plus} size={16} />
+          Add payee
+        </button>
+        <span className="xs muted">
+          {rows.length} of {LIMITS.maxPayees} payees
+        </span>
+      </div>
+
+      <div className={GUARD_V2 ? "form-grid" : ""} style={GUARD_V2 ? undefined : { maxWidth: 320 }}>
+        <div className="field">
+          <label htmlFor="valid-until">Policy valid until</label>
+          <input
+            id="valid-until"
+            type="date"
+            className="input"
+            value={until}
+            min={dateInput(new Date())}
+            aria-invalid={touched && !!untilError}
+            onChange={(e) => setUntil(e.target.value)}
+            disabled={busy}
+          />
+          {touched && untilError ? <span className="error">{untilError}</span> : <span className="hint">No payments after the end of this day.</span>}
+        </div>
+        {GUARD_V2 && (
+          <>
+            <div className="field">
+              <label htmlFor="agent-cap">Most this agent may pay per day</label>
+              <div className="input-group">
+                <input
+                  id="agent-cap"
+                  className="input num"
+                  inputMode="decimal"
+                  placeholder="No extra limit"
+                  value={agentCap}
+                  aria-invalid={!!agentCapParsed.error}
+                  onChange={(e) => setAgentCap(e.target.value)}
+                  disabled={busy}
+                />
+                <span className="affix">QOR</span>
+              </div>
+              {agentCapParsed.error ? <span className="error">{agentCapParsed.error}</span> : <span className="hint">Across all payees. Optional.</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="budget">Total budget for this policy</label>
+              <div className="input-group">
+                <input
+                  id="budget"
+                  className="input num"
+                  inputMode="decimal"
+                  placeholder="No budget"
+                  value={budget}
+                  aria-invalid={!!budgetParsed.error}
+                  onChange={(e) => setBudget(e.target.value)}
+                  disabled={busy}
+                />
+                <span className="affix">QOR</span>
+              </div>
+              {budgetParsed.error ? <span className="error">{budgetParsed.error}</span> : <span className="hint">Until the policy ends. Optional.</span>}
+            </div>
+          </>
+        )}
+      </div>
+
+      {rows.length === 0 && <Note tone="warn">An empty payee list freezes the agent: it cannot pay anyone until you sign a new policy.</Note>}
+
+      {formOk && (
+        <Note tone="brand">
+          <strong>What you are about to sign</strong>
+          <span>{summary}</span>
+          <span className="xs muted">
+            This replaces the agent’s current policy. QoreX signs it with your ML-DSA-87 key as a 1 uqor transfer to yourself; the contract verifies
+            that signature before storing it.
+          </span>
+        </Note>
       )}
+
+      <div className="row">
+        <button className="btn" onClick={() => void save()} disabled={busy || !GUARD.address}>
+          {busy ? <span className="spinner" aria-hidden /> : <Icon d={ICONS.pen} size={16} />}
+          {busy ? "Saving…" : "Sign policy in QoreX"}
+        </button>
+        {!GUARD.address && <span className="small muted">Available once the QoreGuard contract is deployed.</span>}
+      </div>
 
       {run.phase !== "idle" && (
         <div className="stack" style={{ gap: 12 }}>
@@ -315,7 +369,7 @@ export function PolicyEditor({
               steps={[
                 { title: "The contract prepares the memo for this policy", state: stepState(0) },
                 {
-                  title: "Approve in QoreX: sign the policy",
+                  title: "Approve in QoreX",
                   detail: idx === 1 && run.phase !== "failed" ? "A 1 uqor transfer to yourself, carrying the policy memo, signed with ML-DSA-87." : undefined,
                   state: stepState(1),
                 },
@@ -356,10 +410,10 @@ export function PolicyEditor({
               <Note tone="warn" role="alert">
                 <strong>Your signature is on QoreChain, but the contract has not stored the policy yet.</strong>
                 <span>{run.error}</span>
-                <span className="xs">Nothing is lost: the signed transaction can be submitted again.</span>
-                {run.code !== "WRONG_MEMO" && run.code !== "NativeTxAlreadyUsed" && (
+                <span className="xs">Nothing is lost: the signed transaction can be submitted again{GUARD_V2 ? " within 30 minutes of signing" : ""}.</span>
+                {!["WRONG_MEMO", "WrongMemo", "NativeTxAlreadyUsed", "ProofAlreadyUsed", "ProofExpired"].includes(run.code ?? "") && (
                   <span>
-                    <button className="btn small" onClick={() => void relay(signed.txHash, signed.payees, signed.validUntil)}>
+                    <button className="btn sm" onClick={() => void relay(signed.txHash, signed.payees, signed.terms)}>
                       Try again
                     </button>
                   </span>
