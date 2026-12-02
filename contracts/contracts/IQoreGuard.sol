@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.28;
+pragma solidity 0.8.28;
 
 /// @title IQoreGuard
 /// @notice The on-chain half of QoreGuard: an AI agent may spend from its
@@ -7,7 +7,7 @@ pragma solidity ^0.8.28;
 ///   1. the chain's x/abstractaccount session key allows it (per-payment and
 ///      daily caps, expiry, allowed contract + selector; enforced by QoreChain
 ///      itself before this contract runs), and
-///   2. the owner's payee policy allows it. The owner sets the policy with an
+///   2. the owner's policy allows it. The owner sets the policy with an
 ///      ML-DSA-87 (FIPS 204) signature made in the QoreX wallet: a native
 ///      transaction whose memo commits to the policy, verified here with the
 ///      pqcKeyStatus (0x...0a02) and pqcVerify (0x...0a01) precompiles, and
@@ -22,6 +22,15 @@ interface IQoreGuard {
         string label; // 1..32 bytes, shown in the dashboard
     }
 
+    /// The owner's limits for one agent, signed together with the payees.
+    struct PolicyTerms {
+        uint64 validUntil; // unix seconds; the agent may not pay after it
+        uint64 relayBy; // unix seconds; setPolicy refuses the signed policy after it
+        uint128 agentDailyCap; // wei per UTC day across all payees; 0 = only the payee caps
+        uint128 budget; // wei in total under this policy version; 0 = no budget
+        uint32 maxPaymentsPerDay; // payments per UTC day across all payees; 0 = no limit
+    }
+
     /// What the agent signs to pay. `owner` must be the caller (the account
     /// the session key spends from), `amount` must equal msg.value.
     struct PaymentIntent {
@@ -30,7 +39,8 @@ interface IQoreGuard {
         address payee;
         uint256 amount; // wei (aqor); 1 uqor = 1e12 wei
         bytes32 ref; // invoice / order reference chosen by the payee (may be zero)
-        uint64 deadline; // unix seconds; refused after it
+        uint64 version; // the policy version the agent pays under
+        uint64 deadline; // unix seconds; refused after it, and at most MAX_INTENT_TTL ahead
         uint64 salt; // makes every intent unique
         string purpose; // 1..140 bytes, why the agent pays
     }
@@ -43,13 +53,23 @@ interface IQoreGuard {
         string text; // 1..280 bytes
     }
 
+    /// The current policy of an (owner, agent) pair and what the agent spent under it.
     struct Policy {
         uint64 version; // 0 = never set; increases by one with every setPolicy
         uint64 validUntil; // unix seconds; the agent may not pay after it
-        uint64 updatedAt;
-        bytes32 nativeTx; // sha256 of the owner's signed native transaction
+        uint64 updatedAt; // block time of the last setPolicy
+        uint64 relayBy; // the signed relay deadline of the current version
+        bytes32 nativeTx; // sha256 of the relayed native transaction (information only)
+        bytes32 digest; // the policy digest the owner's key signed
+        uint128 agentDailyCap; // 0 = no limit across payees
+        uint128 budget; // 0 = no budget
+        uint128 budgetUsed; // paid under the current version
+        uint128 agentSpentToday; // paid to all payees in the current UTC day
+        uint32 maxPaymentsPerDay; // 0 = no limit
+        uint32 agentPaymentsToday; // payments in the current UTC day
     }
 
+    /// A recorded payment.
     struct Payment {
         bytes32 intentId;
         address agent;
@@ -60,6 +80,7 @@ interface IQoreGuard {
         string purpose;
     }
 
+    /// A recorded note.
     struct NoteRecord {
         bytes32 noteId;
         address agent;
@@ -67,52 +88,103 @@ interface IQoreGuard {
         string text;
     }
 
+    /// @notice A new policy version for (owner, agent) was set.
+    /// @param owner        The owner whose ML-DSA-87 key signed the policy.
+    /// @param agent        The agent the policy applies to.
+    /// @param version      The new version (previous + 1).
+    /// @param terms        The signed terms.
+    /// @param payees       The signed payee rules.
+    /// @param nativeTx     sha256 of the relayed TxRaw (information only).
+    /// @param ownerKeyHash keccak256 of the owner's registered ML-DSA-87 key.
+    /// @param digest       The policy digest the memo committed to.
     event PolicySet(
         address indexed owner,
         address indexed agent,
         uint64 indexed version,
-        uint64 validUntil,
+        PolicyTerms terms,
         PayeeRule[] payees,
         bytes32 nativeTx,
-        bytes32 ownerKeyHash
+        bytes32 ownerKeyHash,
+        bytes32 digest
     );
+
+    /// @notice The agent paid a payee from the owner's account.
+    /// @param owner        The paying account.
+    /// @param payee        The receiver.
+    /// @param intentId     The id of the signed intent.
+    /// @param agent        The agent that signed the intent.
+    /// @param version      The policy version the payment was made under.
+    /// @param amount       Wei forwarded.
+    /// @param ref          The payee's invoice reference (may be zero).
+    /// @param purpose      Why the agent paid.
+    /// @param agentSigHash keccak256 of the agent's ML-DSA-87 signature.
     event Paid(
         address indexed owner,
         address indexed payee,
         bytes32 indexed intentId,
         address agent,
+        uint64 version,
         uint256 amount,
         bytes32 ref,
         string purpose,
         bytes32 agentSigHash
     );
+
+    /// @notice The agent posted a note to its owner.
+    /// @param owner        The owner the note is for.
+    /// @param agent        The agent that signed it.
+    /// @param noteId       The note id.
+    /// @param text         The note text.
+    /// @param agentSigHash keccak256 of the agent's ML-DSA-87 signature.
     event NotePosted(address indexed owner, address indexed agent, bytes32 indexed noteId, string text, bytes32 agentSigHash);
 
-    /// "qorechain-diana" on testnet; part of every signed message.
+    /// @notice The native chain id every signature is bound to ("qorechain-diana" on testnet).
+    /// @return The native chain id.
     function nativeChainId() external view returns (string memory);
 
     // ---- owner policy (ML-DSA-87 via a QoreX-signed native transaction) ----
 
-    /// keccak256 the owner's memo commits to: memo = "qoreguard:v1:policy:0x" + hex(digest).
-    function policyDigest(address owner, address agent, uint64 version, uint64 validUntil, PayeeRule[] calldata payees)
+    /// @notice The keccak256 the owner's memo commits to:
+    ///         memo = "qoreguard:v1:policy:0x" + hex(digest).
+    /// @param owner   The owner.
+    /// @param agent   The agent.
+    /// @param version The policy version the digest is for.
+    /// @param terms   The policy terms.
+    /// @param payees  The payee rules.
+    /// @return digest The policy digest.
+    function policyDigest(
+        address owner,
+        address agent,
+        uint64 version,
+        PolicyTerms calldata terms,
+        PayeeRule[] calldata payees
+    ) external view returns (bytes32 digest);
+
+    /// @notice The memo the owner must sign for the next version of this policy.
+    /// @param owner  The owner.
+    /// @param agent  The agent.
+    /// @param terms  The policy terms.
+    /// @param payees The payee rules.
+    /// @return memo The memo for the next version (current + 1).
+    function policyMemo(address owner, address agent, PolicyTerms calldata terms, PayeeRule[] calldata payees)
         external
         view
-        returns (bytes32);
+        returns (string memory memo);
 
-    /// The memo the owner must sign for this policy (convenience for clients).
-    function policyMemo(address owner, address agent, uint64 validUntil, PayeeRule[] calldata payees)
-        external
-        view
-        returns (string memory);
-
-    /// Anyone may submit; authority comes from the owner's ML-DSA-87 signature.
-    /// `body`, `authInfo`, `classicalSig` are the TxRaw fields of the owner's
-    /// native transaction. Replaces the (owner, agent) policy wholesale; an
-    /// empty `payees` list freezes the agent.
+    /// @notice Set the next policy version for (owner, agent). Anyone may
+    ///         submit; authority comes from the owner's ML-DSA-87 signature.
+    ///         Replaces the policy wholesale; an empty `payees` list freezes the agent.
+    /// @param owner        The owner.
+    /// @param agent        The agent.
+    /// @param terms        The signed terms (relayBy must not have passed).
+    /// @param payees       The signed payee rules.
+    /// @param body         TxRaw.body_bytes of the owner's native transaction.
+    /// @param authInfo     TxRaw.auth_info_bytes.
+    /// @param classicalSig TxRaw.signatures[0] (not verified here).
     function setPolicy(
         address owner,
         address agent,
-        uint64 validUntil,
+        PolicyTerms calldata terms,
         PayeeRule[] calldata payees,
         bytes calldata body,
         bytes calldata authInfo,
@@ -121,48 +193,105 @@ interface IQoreGuard {
 
     // ---- agent actions (called by the owner's account via MsgExecuteEVM) ----
 
-    function intentId(PaymentIntent calldata p) external view returns (bytes32);
+    /// @notice The id of a payment intent (what the agent's signature binds).
+    /// @param p The intent.
+    /// @return id The intent id.
+    function intentId(PaymentIntent calldata p) external view returns (bytes32 id);
 
-    /// The QoreSign `data` the agent signs: "qoreguard:pay:v1:0x" + hex(intentId).
-    /// The ML-DSA-87 key signs "qorechain-msg-v1|" + nativeChainId + "|" + data.
-    function intentMessage(PaymentIntent calldata p) external view returns (string memory);
+    /// @notice The QoreSign `data` the agent signs: "qoreguard:pay:v1:0x" + hex(intentId).
+    ///         The ML-DSA-87 key signs "qorechain-msg-v1|" + nativeChainId + "|" + data.
+    /// @param p The intent.
+    /// @return message The QoreSign data.
+    function intentMessage(PaymentIntent calldata p) external view returns (string memory message);
 
+    /// @notice Forward msg.value to the payee when the policy and the agent's signature allow it.
+    /// @param p        The signed intent; p.owner must be msg.sender, p.amount must be msg.value.
+    /// @param agentSig The agent's 4,627-byte ML-DSA-87 signature over intentMessage(p).
     function pay(PaymentIntent calldata p, bytes calldata agentSig) external payable;
 
-    function noteId(Note calldata n) external view returns (bytes32);
+    /// @notice The id of a note (what the agent's signature binds).
+    /// @param n The note.
+    /// @return id The note id.
+    function noteId(Note calldata n) external view returns (bytes32 id);
 
-    /// "qoreguard:note:v1:0x" + hex(noteId), signed like intentMessage.
-    function noteMessage(Note calldata n) external view returns (string memory);
+    /// @notice "qoreguard:note:v1:0x" + hex(noteId), signed like intentMessage.
+    /// @param n The note.
+    /// @return message The QoreSign data.
+    function noteMessage(Note calldata n) external view returns (string memory message);
 
+    /// @notice Record a note from the agent to its owner. Sent by the owner's
+    ///         account or by the agent's own account.
+    /// @param n        The note.
+    /// @param agentSig The agent's 4,627-byte ML-DSA-87 signature over noteMessage(n).
     function postNote(Note calldata n, bytes calldata agentSig) external;
 
     // ---- reads for the dashboard, the MCP server and merchants ----
 
-    function policyOf(address owner, address agent) external view returns (Policy memory);
+    /// @notice The current policy of (owner, agent) and what the agent spent under it.
+    /// @param owner The owner.
+    /// @param agent The agent.
+    /// @return policy The policy (version 0 when none was ever set).
+    function policyOf(address owner, address agent) external view returns (Policy memory policy);
 
-    /// The current payees and what each has received from this agent today (UTC).
+    /// @notice The current payees and what each has received from this agent today (UTC).
+    /// @param owner The owner.
+    /// @param agent The agent.
+    /// @return payees     The payee rules of the current version.
+    /// @return spentToday What each payee received from this agent today.
     function payeesOf(address owner, address agent)
         external
         view
         returns (PayeeRule[] memory payees, uint256[] memory spentToday);
 
-    /// Agents that ever had a policy for this owner, in order of first policy.
-    function agentsOf(address owner) external view returns (address[] memory);
+    /// @notice Agents that ever had a policy for this owner, in order of first policy.
+    /// @param owner The owner.
+    /// @return agents The agents.
+    function agentsOf(address owner) external view returns (address[] memory agents);
 
-    function paymentCount(address owner) external view returns (uint256);
+    /// @notice How many payments the owner's account made through this contract.
+    /// @param owner The owner.
+    /// @return count The number of payments.
+    function paymentCount(address owner) external view returns (uint256 count);
 
-    /// Newest first.
-    function recentPayments(address owner, uint256 offset, uint256 limit) external view returns (Payment[] memory);
+    /// @notice The owner's payments, newest first.
+    /// @param owner  The owner.
+    /// @param offset How many of the newest to skip.
+    /// @param limit  At most this many (capped at MAX_PAGE).
+    /// @return page The payments.
+    function recentPayments(address owner, uint256 offset, uint256 limit) external view returns (Payment[] memory page);
 
-    function noteCount(address owner) external view returns (uint256);
+    /// @notice How many notes the owner received.
+    /// @param owner The owner.
+    /// @return count The number of notes.
+    function noteCount(address owner) external view returns (uint256 count);
 
-    /// Newest first.
-    function recentNotes(address owner, uint256 offset, uint256 limit) external view returns (NoteRecord[] memory);
+    /// @notice The owner's notes, newest first.
+    /// @param owner  The owner.
+    /// @param offset How many of the newest to skip.
+    /// @param limit  At most this many (capped at MAX_PAGE).
+    /// @return page The notes.
+    function recentNotes(address owner, uint256 offset, uint256 limit) external view returns (NoteRecord[] memory page);
 
-    function intentUsed(bytes32 id) external view returns (bool);
+    /// @notice Whether an intent id already paid.
+    /// @param id The intent id.
+    /// @return used True once the intent paid.
+    function intentUsed(bytes32 id) external view returns (bool used);
 
-    /// For merchants: the intent that paid `ref` to `payee` (zero if none).
-    function paymentForRef(address payee, bytes32 ref) external view returns (bytes32 intentId, uint256 amount, address owner);
+    /// @notice For merchants: the intent with which `owner` paid `ref` to `payee` (zero if none).
+    /// @param payee The payee that issued the invoice.
+    /// @param owner The paying account.
+    /// @param ref   The invoice reference.
+    /// @return paidIntent The intent id that paid it, or zero.
+    /// @return amount     The amount paid, or zero.
+    function paymentForRef(address payee, address owner, bytes32 ref)
+        external
+        view
+        returns (bytes32 paidIntent, uint256 amount);
 
+    /// @notice Totals since deployment.
+    /// @return owners   Distinct owners that set a policy.
+    /// @return payments Payments made.
+    /// @return volume   Wei paid in total.
+    /// @return notes    Notes posted.
     function stats() external view returns (uint256 owners, uint256 payments, uint256 volume, uint256 notes);
 }
